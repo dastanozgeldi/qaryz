@@ -64,7 +64,7 @@ export default function Home() {
           <Step
             number={3}
             title="They approve it"
-            body="It only counts once they say yes. They can pay you back all at once or bit by bit, and it's crossed out once it's paid off."
+            body="It only counts once they say yes. They can pay you back bit by bit, or settle up everything between you at once. It's crossed out once it's paid off."
           />
         </ol>
       </section>

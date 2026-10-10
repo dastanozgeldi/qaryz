@@ -71,7 +71,7 @@ What's configured outside the repo:
 
 - **Convex prod env:** `BETTER_AUTH_SECRET`, `SITE_URL=https://qaryz.com`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (the prod OAuth client)
 - **Vercel production env:** `CONVEX_DEPLOY_KEY` (prod deploy key named `vercel-production`), `NEXT_PUBLIC_CONVEX_SITE_URL=https://different-firefly-115.convex.site`, `NEXT_PUBLIC_SITE_URL=https://qaryz.com`
-- **DNS (Cloudflare):** `A qaryz.com 76.76.21.21` and `A www.qaryz.com 76.76.21.21`, both DNS only (grey cloud), so Vercel can issue certificates
+- **DNS (Cloudflare):** `CNAME @` and `CNAME www`, both to `c8d7811661a2e276.vercel-dns-017.com` and both DNS only (grey cloud), so Vercel can issue certificates
 
 To rotate the deploy key:
 

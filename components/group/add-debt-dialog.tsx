@@ -23,46 +23,87 @@ import {
   FieldSet,
   FieldTitle,
 } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Spinner } from "@/components/ui/spinner";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/errors";
 import { formatAmount, parseAmount } from "@/lib/money";
 import { firstName } from "@/lib/names";
+import { splitEqually } from "@/lib/split";
 import type { Group } from "./types";
+
+export type AddMode = "one" | "split";
 
 export function AddDebtDialog({
   group,
   open,
   onOpenChange,
   initialBorrowerId,
+  initialMode,
 }: {
   group: Group;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialBorrowerId: string | null;
+  initialMode: AddMode;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Add a qaryz</DialogTitle>
-          <DialogDescription>
-            They get a request to approve. It counts towards your balance once
-            they do.
-          </DialogDescription>
-        </DialogHeader>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md">
         {/* Mounted only while open, so every open starts with a fresh form. */}
-        <AddDebtForm
+        <AddDebtTabs
           group={group}
           initialBorrowerId={initialBorrowerId}
+          initialMode={initialMode}
           onDone={() => onOpenChange(false)}
         />
       </DialogContent>
     </Dialog>
+  );
+}
+
+function AddDebtTabs({
+  group,
+  initialBorrowerId,
+  initialMode,
+  onDone,
+}: {
+  group: Group;
+  initialBorrowerId: string | null;
+  initialMode: AddMode;
+  onDone: () => void;
+}) {
+  const [mode, setMode] = useState<AddMode>(initialMode);
+
+  return (
+    <>
+      <DialogHeader>
+        <DialogTitle>{mode === "split" ? "Split a bill" : "Add a qaryz"}</DialogTitle>
+        <DialogDescription>
+          {mode === "split"
+            ? "You paid for everyone. Each person gets a request for their share, and it counts once they approve it."
+            : "They get a request to approve. It counts towards your balance once they do."}
+        </DialogDescription>
+      </DialogHeader>
+      <Tabs value={mode} onValueChange={(value) => setMode(value as AddMode)}>
+        <TabsList className="w-full">
+          <TabsTrigger value="one">One person</TabsTrigger>
+          <TabsTrigger value="split">Split a bill</TabsTrigger>
+        </TabsList>
+        <TabsContent value="one" className="pt-3">
+          <AddDebtForm group={group} initialBorrowerId={initialBorrowerId} onDone={onDone} />
+        </TabsContent>
+        <TabsContent value="split" className="pt-3">
+          <SplitForm group={group} onDone={onDone} />
+        </TabsContent>
+      </Tabs>
+    </>
   );
 }
 
@@ -203,6 +244,254 @@ function AddDebtForm({
         <Button type="submit" disabled={pending || !borrower || !amount.trim()}>
           {pending ? <Spinner data-icon="inline-start" /> : null}
           Send request
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+type SplitMode = "equal" | "custom";
+
+function SplitForm({ group, onDone }: { group: Group; onDone: () => void }) {
+  const createBill = useMutation(api.bills.create);
+  const viewerId = group.viewerId;
+  // You first, then everyone else.
+  const people = [
+    ...group.members.filter((member) => member.userId === viewerId),
+    ...group.members.filter((member) => member.userId !== viewerId),
+  ];
+  const [note, setNote] = useState("");
+  const [total, setTotal] = useState("");
+  const [included, setIncluded] = useState(
+    () => new Set(people.map((person) => person.userId)),
+  );
+  const [mode, setMode] = useState<SplitMode>("equal");
+  const [custom, setCustom] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const totalAmount = parseAmount(total);
+  const chosen = people.filter((person) => included.has(person.userId));
+  const equal = totalAmount
+    ? splitEqually(totalAmount, chosen.map((person) => person.userId), viewerId)
+    : new Map<string, number>();
+  const shareOf = (userId: string) =>
+    mode === "equal"
+      ? equal.get(userId) || null
+      : parseAmount(custom[userId] ?? "");
+  const shares = chosen.map((person) => ({
+    userId: person.userId,
+    name: person.name,
+    amount: shareOf(person.userId),
+  }));
+  const others = shares.filter((share) => share.userId !== viewerId);
+  const assigned = shares.reduce((sum, share) => sum + (share.amount ?? 0), 0);
+  const othersTotal = others.reduce((sum, share) => sum + (share.amount ?? 0), 0);
+
+  let problem: string | null = null;
+  if (others.length === 0) {
+    problem = "Tick at least one other person.";
+  } else if (totalAmount !== null) {
+    if (shares.some((share) => share.amount === null)) {
+      problem =
+        mode === "equal"
+          ? "The total is too small to split that many ways."
+          : "Enter an amount for everyone in the split.";
+    } else if (assigned !== totalAmount) {
+      const left = totalAmount - assigned;
+      problem =
+        left > 0
+          ? `${formatAmount(left)} left to split.`
+          : `That's ${formatAmount(-left)} more than the total.`;
+    }
+  }
+  const ready = totalAmount !== null && problem === null;
+
+  function changeMode(next: SplitMode) {
+    if (next === "custom" && mode === "equal") {
+      // Start from the equal split, so small tweaks are easy.
+      setCustom(
+        Object.fromEntries(
+          chosen.map((person) => {
+            const share = equal.get(person.userId);
+            return [person.userId, share ? formatAmount(share) : ""];
+          }),
+        ),
+      );
+    }
+    setMode(next);
+    setFormError(null);
+  }
+
+  function toggle(userId: string, checked: boolean) {
+    setIncluded((current) => {
+      const next = new Set(current);
+      if (checked) {
+        next.add(userId);
+      } else {
+        next.delete(userId);
+      }
+      return next;
+    });
+    setFormError(null);
+  }
+
+  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!ready || totalAmount === null) {
+      setFormError(problem ?? "Enter the total you paid.");
+      return;
+    }
+    setPending(true);
+    setFormError(null);
+    try {
+      await createBill({
+        groupId: group._id,
+        total: totalAmount,
+        note: note.trim() || undefined,
+        shares: shares.map((share) => ({
+          userId: share.userId,
+          amount: share.amount!,
+        })),
+      });
+      toast.add({
+        title:
+          others.length === 1
+            ? `Request sent to ${firstName(others[0].name)}`
+            : `Requests sent to ${others.length} people`,
+        description: "Each share counts once that person approves it.",
+        type: "success",
+      });
+      onDone();
+    } catch (error) {
+      setFormError(errorMessage(error));
+      setPending(false);
+    }
+  }
+
+  return (
+    <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <FieldGroup className="gap-5">
+        <Field>
+          <FieldLabel htmlFor="bill-note">What was it?</FieldLabel>
+          <Input
+            id="bill-note"
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            placeholder="Dinner at Navat"
+            maxLength={140}
+            autoComplete="off"
+          />
+        </Field>
+
+        <Field>
+          <FieldLabel htmlFor="bill-total">Total you paid</FieldLabel>
+          <Input
+            id="bill-total"
+            value={total}
+            onChange={(event) => {
+              setTotal(event.target.value);
+              setFormError(null);
+            }}
+            inputMode="decimal"
+            autoComplete="off"
+            placeholder="0"
+            className="h-12 font-display text-2xl md:text-2xl"
+            required
+          />
+        </Field>
+
+        <FieldSet>
+          <div className="flex items-center justify-between gap-3">
+            <FieldLegend variant="label" className="mb-0">
+              Who was in?
+            </FieldLegend>
+            <ToggleGroup
+              value={[mode]}
+              onValueChange={(value) => value[0] && changeMode(value[0] as SplitMode)}
+              variant="outline"
+              size="sm"
+              spacing={0}
+              aria-label="How to split"
+            >
+              <ToggleGroupItem value="equal">Equally</ToggleGroupItem>
+              <ToggleGroupItem value="custom">Custom</ToggleGroupItem>
+            </ToggleGroup>
+          </div>
+          <div className="flex max-h-72 flex-col divide-y overflow-y-auto rounded-lg border">
+            {people.map((person) => {
+              const isIn = included.has(person.userId);
+              const label = person.userId === viewerId ? "You" : firstName(person.name);
+              const share = isIn ? shareOf(person.userId) : null;
+              return (
+                <Field
+                  key={person.userId}
+                  orientation="horizontal"
+                  className="gap-3 px-3 py-2"
+                >
+                  <Checkbox
+                    id={`split-${person.userId}`}
+                    checked={isIn}
+                    onCheckedChange={(checked) => toggle(person.userId, checked)}
+                  />
+                  <FieldLabel
+                    htmlFor={`split-${person.userId}`}
+                    className="min-w-0 flex-1 gap-2 font-normal"
+                  >
+                    <MemberAvatar name={person.name} image={person.image} size="sm" />
+                    <span className="truncate">{label}</span>
+                  </FieldLabel>
+                  {!isIn ? (
+                    <span className="text-sm text-muted-foreground">Not in</span>
+                  ) : mode === "equal" ? (
+                    <span className="font-display text-sm font-medium">
+                      {share ? formatAmount(share) : "–"}
+                    </span>
+                  ) : (
+                    <Input
+                      value={custom[person.userId] ?? ""}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        setCustom((current) => ({ ...current, [person.userId]: value }));
+                        setFormError(null);
+                      }}
+                      onFocus={(event) => event.currentTarget.select()}
+                      inputMode="decimal"
+                      autoComplete="off"
+                      placeholder="0"
+                      aria-label={`${label}${person.userId === viewerId ? "r" : "'s"} share`}
+                      className="h-8 w-28 text-right font-display"
+                    />
+                  )}
+                </Field>
+              );
+            })}
+          </div>
+          {totalAmount !== null && problem ? (
+            <FieldError>{problem}</FieldError>
+          ) : (
+            <FieldDescription>
+              {ready
+                ? `${others.length === 1 ? firstName(others[0].name) : `${others.length} people`} will owe you ${formatAmount(othersTotal)} in total.`
+                : others.length === 0
+                  ? "Tick at least one other person."
+                  : "Enter the total to see each share."}
+            </FieldDescription>
+          )}
+        </FieldSet>
+      </FieldGroup>
+
+      {formError ? (
+        <p role="alert" className="text-sm text-destructive">
+          {formError}
+        </p>
+      ) : null}
+
+      <DialogFooter>
+        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+        <Button type="submit" disabled={pending || !ready}>
+          {pending ? <Spinner data-icon="inline-start" /> : null}
+          {others.length > 1 ? `Send ${others.length} requests` : "Send request"}
         </Button>
       </DialogFooter>
     </form>

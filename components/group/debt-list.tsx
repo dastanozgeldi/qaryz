@@ -1,6 +1,6 @@
 "use client";
 
-import { MoreHorizontalIcon } from "lucide-react";
+import { MoreHorizontalIcon, ReceiptTextIcon } from "lucide-react";
 import { useState } from "react";
 import { MemberAvatar } from "@/components/member-avatar";
 import {
@@ -33,27 +33,80 @@ import type { Debt, Group, Member, Repayment } from "./types";
 
 type Actions = ReturnType<typeof useDebtActions>;
 
-export function DebtList({ group, debts }: { group: Group; debts: Debt[] }) {
+type Entry =
+  | { kind: "debt"; debt: Debt }
+  | { kind: "bill"; bill: NonNullable<Debt["bill"]>; shares: Debt[] };
+
+/** Keeps the list order, folding each split bill's shares into one entry. */
+function toEntries(debts: Debt[], groupBills: boolean): Entry[] {
+  const entries: Entry[] = [];
+  const bills = new Map<string, Extract<Entry, { kind: "bill" }>>();
+  for (const debt of debts) {
+    if (!groupBills || !debt.bill) {
+      entries.push({ kind: "debt", debt });
+      continue;
+    }
+    const existing = bills.get(debt.bill._id);
+    if (existing) {
+      existing.shares.push(debt);
+    } else {
+      const entry = { kind: "bill" as const, bill: debt.bill, shares: [debt] };
+      bills.set(debt.bill._id, entry);
+      entries.push(entry);
+    }
+  }
+  return entries;
+}
+
+export function DebtList({
+  group,
+  debts,
+  groupBills = true,
+}: {
+  group: Group;
+  debts: Debt[];
+  groupBills?: boolean;
+}) {
   const actions = useDebtActions();
   const [cancelling, setCancelling] = useState<Debt | null>(null);
   const [payment, setPayment] = useState<PaymentTarget | null>(null);
   const membersById = new Map(group.members.map((member) => [member.userId, member]));
+  const rowProps = (debt: Debt) => ({
+    debt,
+    viewerId: group.viewerId,
+    membersById,
+    actions,
+    onCancel: () => setCancelling(debt),
+    onPayment: setPayment,
+  });
 
   return (
     <>
       <ul className="flex flex-col divide-y">
-        {debts.map((debt) => (
-          <li key={debt._id}>
-            <DebtRow
-              debt={debt}
-              viewerId={group.viewerId}
-              membersById={membersById}
-              actions={actions}
-              onCancel={() => setCancelling(debt)}
-              onPayment={setPayment}
-            />
-          </li>
-        ))}
+        {toEntries(debts, groupBills).map((entry) =>
+          entry.kind === "debt" ? (
+            <li key={entry.debt._id}>
+              <DebtRow {...rowProps(entry.debt)} />
+            </li>
+          ) : (
+            <li key={entry.bill._id}>
+              <BillEntry
+                bill={entry.bill}
+                viewerId={group.viewerId}
+                membersById={membersById}
+                closed={entry.shares.every(
+                  (share) => share.status === "settled" || share.status === "declined",
+                )}
+              >
+                {entry.shares.map((share) => (
+                  <li key={share._id}>
+                    <DebtRow {...rowProps(share)} compact />
+                  </li>
+                ))}
+              </BillEntry>
+            </li>
+          ),
+        )}
       </ul>
       <CancelDialog
         debt={cancelling}
@@ -69,6 +122,69 @@ export function DebtList({ group, debts }: { group: Group; debts: Debt[] }) {
   );
 }
 
+function billSubtitle(bill: NonNullable<Debt["bill"]>, payer: string) {
+  const total = formatAmount(bill.total);
+  return bill.payerShare > 0
+    ? `${payer} paid ${total}, split ${bill.shareCount} ways`
+    : `${payer} paid ${total} for ${bill.shareCount} ${bill.shareCount === 1 ? "person" : "people"}`;
+}
+
+function BillEntry({
+  bill,
+  viewerId,
+  membersById,
+  closed,
+  children,
+}: {
+  bill: NonNullable<Debt["bill"]>;
+  viewerId: string;
+  membersById: Map<string, Member>;
+  closed: boolean;
+  children: React.ReactNode;
+}) {
+  const youPaid = bill.payerId === viewerId;
+  const payer = youPaid ? "You" : nameOf(membersById, bill.payerId);
+
+  return (
+    <div className="flex gap-3 py-3.5">
+      <div
+        aria-hidden="true"
+        className={cn(
+          "mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground",
+          closed && "opacity-70",
+        )}
+      >
+        <ReceiptTextIcon className="size-4" />
+      </div>
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className={cn("flex items-baseline justify-between gap-3", closed && "opacity-70")}>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="truncate font-medium">{bill.note ?? "A split bill"}</p>
+            <p className="text-xs text-muted-foreground">{billSubtitle(bill, payer)}</p>
+          </div>
+          <span
+            className={cn(
+              "shrink-0 font-display text-base font-medium",
+              closed && "line-through decoration-[1.5px]",
+            )}
+          >
+            {formatAmount(bill.total)}
+          </span>
+        </div>
+        <ul aria-label="Shares" className="flex flex-col divide-y rounded-lg border bg-background/50 px-3">
+          {bill.payerShare > 0 ? (
+            <li className="flex items-baseline justify-between gap-3 py-2.5 text-sm text-muted-foreground">
+              <span>{youPaid ? "Your own share" : `${payer}'s own share`}</span>
+              <span className="font-display">{formatAmount(bill.payerShare)}</span>
+            </li>
+          ) : null}
+          {children}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 function nameOf(membersById: Map<string, Member>, userId: string) {
   const member = membersById.get(userId);
   return member ? firstName(member.name) : "Former member";
@@ -81,6 +197,7 @@ function DebtRow({
   actions,
   onCancel,
   onPayment,
+  compact = false,
 }: {
   debt: Debt;
   viewerId: string;
@@ -88,6 +205,8 @@ function DebtRow({
   actions: Actions;
   onCancel: () => void;
   onPayment: (target: PaymentTarget) => void;
+  // A share listed inside its bill: smaller, and the note lives on the bill.
+  compact?: boolean;
 }) {
   const iLent = debt.lenderId === viewerId;
   const iOwe = debt.borrowerId === viewerId;
@@ -162,26 +281,34 @@ function DebtRow({
     (waitingPayment !== undefined && actions.isBusy(waitingPayment._id));
 
   return (
-    <div className={cn("flex gap-3 py-3.5", closed && "opacity-70")}>
+    <div className={cn("flex gap-3", compact ? "py-2.5" : "py-3.5", closed && "opacity-70")}>
       <MemberAvatar
         name={face?.name ?? "?"}
         image={face?.image}
+        size={compact ? "sm" : "default"}
         className="mt-0.5"
       />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <div className="flex items-baseline justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-1">
-            <p className="truncate font-medium">{title}</p>
-            {debt.note ? (
+            <p className={cn("truncate font-medium", compact && "text-sm")}>{title}</p>
+            {debt.note && !compact ? (
               <p className="text-sm text-pretty break-words text-foreground/80">
                 {debt.note}
+              </p>
+            ) : null}
+            {debt.bill && !compact && (iOwe || iLent) ? (
+              <p className="text-xs text-muted-foreground">
+                {iOwe ? "Your" : `${borrower}'s`} share of{" "}
+                {formatAmount(debt.bill.total)}, split {debt.bill.shareCount} ways
               </p>
             ) : null}
           </div>
           <div className="flex shrink-0 flex-col items-end">
             <span
               className={cn(
-                "font-display text-base font-medium",
+                "font-display font-medium",
+                compact ? "text-sm" : "text-base",
                 iLent && "text-owed",
                 iOwe && "text-owe",
                 !iLent && !iOwe && "text-muted-foreground",

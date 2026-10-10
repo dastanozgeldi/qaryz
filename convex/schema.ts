@@ -56,10 +56,28 @@ export default defineSchema({
     // been paid back yet; read it through `remaining()` in amounts.ts.
     repaid: v.optional(v.number()),
     settledAt: v.optional(v.number()),
+    // Set when this qaryz is someone's share of a split bill.
+    billId: v.optional(v.id("bills")),
   })
     .index("by_group", ["groupId"])
     .index("by_borrower_and_status", ["borrowerId", "status"])
-    .index("by_lender_and_status", ["lenderId", "status"]),
+    .index("by_lender_and_status", ["lenderId", "status"])
+    .index("by_bill", ["billId"]),
+
+  // A bill one person paid and split between several. Each other person's
+  // share is an ordinary qaryz (`debts.billId`) that they approve on their
+  // own; the payer's share is only recorded here.
+  bills: defineTable({
+    groupId: v.id("groups"),
+    payerId: v.string(),
+    total: v.number(),
+    note: v.optional(v.string()),
+    // The payer's own part of the total; 0 if they weren't part of it.
+    payerShare: v.number(),
+    // Everyone the bill was split between, including the payer if they
+    // took part.
+    shareCount: v.number(),
+  }).index("by_group", ["groupId"]),
 
   // Money paid back towards a qaryz, all at once or in parts. When the lender
   // records it, it's confirmed straight away; when the borrower does, the

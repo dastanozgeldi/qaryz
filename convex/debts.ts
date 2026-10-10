@@ -7,13 +7,24 @@ import {
   requireMembership,
   requireUserId,
 } from "./access";
+import { checkAmount, cleanNote } from "./ledger";
 
-const MAX_AMOUNT = 100_000_000_000_000; // one trillion, in hundredths
-const MAX_NOTE_LENGTH = 140;
+/** What the client needs about the bill a qaryz is a share of. */
+function billSummary(bill: Doc<"bills">) {
+  return {
+    _id: bill._id,
+    payerId: bill.payerId,
+    total: bill.total,
+    note: bill.note,
+    payerShare: bill.payerShare,
+    shareCount: bill.shareCount,
+  };
+}
 
 /**
  * Every qaryz in a group, newest first, each with its repayments (oldest
- * first). Declined ones only show to the two people involved.
+ * first) and the bill it's a share of, if any. Declined ones only show to
+ * the two people involved.
  */
 export const listForGroup = query({
   args: { groupId: v.id("groups") },
@@ -22,7 +33,7 @@ export const listForGroup = query({
     if (!userId || !(await getMembership(ctx, groupId, userId))) {
       return null;
     }
-    const [debts, repayments] = await Promise.all([
+    const [debts, repayments, bills] = await Promise.all([
       ctx.db
         .query("debts")
         .withIndex("by_group", (q) => q.eq("groupId", groupId))
@@ -32,7 +43,12 @@ export const listForGroup = query({
         .query("repayments")
         .withIndex("by_group", (q) => q.eq("groupId", groupId))
         .collect(),
+      ctx.db
+        .query("bills")
+        .withIndex("by_group", (q) => q.eq("groupId", groupId))
+        .collect(),
     ]);
+    const billsById = new Map(bills.map((bill) => [bill._id, billSummary(bill)]));
     const repaymentsByDebt = new Map<Id<"debts">, Doc<"repayments">[]>();
     for (const repayment of repayments) {
       const list = repaymentsByDebt.get(repayment.debtId) ?? [];
@@ -49,6 +65,7 @@ export const listForGroup = query({
       .map((debt) => ({
         ...debt,
         repayments: repaymentsByDebt.get(debt._id) ?? [],
+        bill: (debt.billId && billsById.get(debt.billId)) || null,
       }));
   },
 });
@@ -117,12 +134,15 @@ export const inbox = query({
 
     const enriched = await Promise.all(
       items.map(async (item) => {
-        const [group, counterpart] = await Promise.all([
+        const billId = "debt" in item ? item.debt.billId : undefined;
+        const [group, counterpart, bill] = await Promise.all([
           ctx.db.get(item.groupId),
           getMembership(ctx, item.groupId, item.counterpartId),
+          billId ? ctx.db.get(billId) : null,
         ]);
         return {
           ...item,
+          bill: bill ? billSummary(bill) : null,
           groupName: group?.name ?? "A group",
           counterpart: {
             name: counterpart?.name ?? "Someone",
@@ -151,25 +171,13 @@ export const create = mutation({
     if (!(await getMembership(ctx, args.groupId, args.borrowerId))) {
       throw new ConvexError("That person isn't in this group.");
     }
-    if (
-      !Number.isInteger(args.amount) ||
-      args.amount <= 0 ||
-      args.amount > MAX_AMOUNT
-    ) {
-      throw new ConvexError("Enter an amount greater than zero.");
-    }
-    const note = args.note?.trim();
-    if (note && note.length > MAX_NOTE_LENGTH) {
-      throw new ConvexError(
-        `Keep the note under ${MAX_NOTE_LENGTH} characters.`,
-      );
-    }
+    checkAmount(args.amount);
     return await ctx.db.insert("debts", {
       groupId: args.groupId,
       lenderId: userId,
       borrowerId: args.borrowerId,
       amount: args.amount,
-      note: note || undefined,
+      note: cleanNote(args.note),
       status: "pending",
     });
   },
@@ -219,11 +227,24 @@ export const decline = mutation({
   },
 });
 
-/** Lender takes back a request before it's answered. */
+/**
+ * Lender takes back a request before it's answered. Cancelling the last
+ * share of a split bill removes the bill too.
+ */
 export const cancel = mutation({
   args: { debtId: v.id("debts") },
   handler: async (ctx, { debtId }) => {
-    await loadDebtFor(ctx, debtId, "lender", "pending");
+    const debt = await loadDebtFor(ctx, debtId, "lender", "pending");
     await ctx.db.delete(debtId);
+    if (debt.billId) {
+      const billId = debt.billId;
+      const otherShare = await ctx.db
+        .query("debts")
+        .withIndex("by_bill", (q) => q.eq("billId", billId))
+        .first();
+      if (!otherShare) {
+        await ctx.db.delete(billId);
+      }
+    }
   },
 });

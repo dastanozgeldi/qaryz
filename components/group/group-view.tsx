@@ -1,7 +1,7 @@
 "use client";
 
 import { useConvexAuth, useQuery } from "convex/react";
-import { PlusIcon, UserPlusIcon } from "lucide-react";
+import { PlusIcon, ReceiptTextIcon, UserPlusIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { MemberAvatar } from "@/components/member-avatar";
@@ -21,7 +21,7 @@ import { computeBalances } from "@/lib/balances";
 import { rememberGroup } from "@/lib/last-group";
 import { formatAmount } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { AddDebtDialog } from "./add-debt-dialog";
+import { AddDebtDialog, type AddMode } from "./add-debt-dialog";
 import { DebtList } from "./debt-list";
 import { GroupMenu } from "./group-menu";
 import { InviteDialog, InviteLink } from "./invite";
@@ -78,6 +78,7 @@ function GroupLoaded({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [addFor, setAddFor] = useState<string | null>(null);
+  const [addMode, setAddMode] = useState<AddMode>("one");
   const [settleWith, setSettleWith] = useState<string | null>(null);
 
   const viewerId = group.viewerId;
@@ -95,20 +96,29 @@ function GroupLoaded({
   const settlementsForYou = settlements.filter(
     (settlement) => settlement.receiverId === viewerId,
   );
-  const open = debts.filter(
-    (debt) =>
-      (debt.status === "pending" || debt.status === "active") &&
-      !waitingOnYou.includes(debt),
+  // A split bill stays together: it's open while any share is still open,
+  // and moves to history once every share is closed.
+  const isOpen = (debt: Debt) =>
+    debt.status === "pending" || debt.status === "active";
+  const openBills = new Set(
+    debts.filter((debt) => debt.bill && isOpen(debt)).map((debt) => debt.bill!._id),
   );
-  const history = debts.filter(
-    (debt) => debt.status === "settled" || debt.status === "declined",
+  const open = debts.filter((debt) =>
+    debt.bill ? openBills.has(debt.bill._id) : isOpen(debt) && !waitingOnYou.includes(debt),
   );
+  const history = debts.filter((debt) =>
+    debt.bill ? !openBills.has(debt.bill._id) : !isOpen(debt),
+  );
+  const entryCount = (list: Debt[]) =>
+    list.filter((debt) => !debt.bill).length +
+    new Set(list.filter((debt) => debt.bill).map((debt) => debt.bill!._id)).size;
   const awaitingApproval = debts
     .filter((debt) => debt.status === "pending" && debt.lenderId === viewerId)
     .reduce((sum, debt) => sum + debt.amount, 0);
 
-  function openAdd(borrowerId: string | null) {
+  function openAdd(borrowerId: string | null, mode: AddMode = "one") {
     setAddFor(borrowerId);
+    setAddMode(mode);
     setAddOpen(true);
   }
 
@@ -201,18 +211,30 @@ function GroupLoaded({
           </dl>
         ) : null}
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-          <Button
-            size="lg"
-            className="h-11 px-5 text-[0.95rem]"
-            disabled={alone}
-            onClick={() => openAdd(null)}
-          >
-            <PlusIcon data-icon="inline-start" />
-            Add
-          </Button>
+          <div className="flex gap-2">
+            <Button
+              size="lg"
+              className="h-11 flex-1 px-5 text-[0.95rem] sm:flex-none"
+              disabled={alone}
+              onClick={() => openAdd(null)}
+            >
+              <PlusIcon data-icon="inline-start" />
+              Add
+            </Button>
+            <Button
+              size="lg"
+              variant="outline"
+              className="h-11 flex-1 px-5 text-[0.95rem] sm:flex-none"
+              disabled={alone}
+              onClick={() => openAdd(null, "split")}
+            >
+              <ReceiptTextIcon data-icon="inline-start" />
+              Split a bill
+            </Button>
+          </div>
           <p className="text-sm text-muted-foreground">
             {alone
-              ? "You can add a qaryz once someone joins."
+              ? "You can add a qaryz or split a bill once someone joins."
               : awaitingApproval > 0
                 ? `${formatAmount(awaitingApproval)} waiting for approval`
                 : "Someone owes you? Add it and they approve."}
@@ -227,7 +249,7 @@ function GroupLoaded({
             <PendingSettlements group={group} settlements={settlementsForYou} />
           ) : null}
           {waitingOnYou.length ? (
-            <DebtList group={group} debts={waitingOnYou} />
+            <DebtList group={group} debts={waitingOnYou} groupBills={false} />
           ) : null}
         </section>
       ) : null}
@@ -251,10 +273,10 @@ function GroupLoaded({
           <Tabs defaultValue="open">
             <TabsList>
               <TabsTrigger value="open">
-                Open <Count>{open.length}</Count>
+                Open <Count>{entryCount(open)}</Count>
               </TabsTrigger>
               <TabsTrigger value="history">
-                History <Count>{history.length}</Count>
+                History <Count>{entryCount(history)}</Count>
               </TabsTrigger>
             </TabsList>
             <TabsContent value="open">
@@ -287,6 +309,7 @@ function GroupLoaded({
         open={addOpen}
         onOpenChange={setAddOpen}
         initialBorrowerId={addFor}
+        initialMode={addMode}
       />
       <SettleUpDialog
         group={group}

@@ -41,19 +41,24 @@ function headline(item: InboxItem) {
   }
   const total = formatAmount(item.debt.amount);
   if (item.kind === "approval") {
-    return `${name} says you owe ${total}`;
+    return item.bill
+      ? `${name} says your share is ${total}`
+      : `${name} says you owe ${total}`;
   }
   return item.repayment.amount >= remaining(item.debt)
     ? `${name} says the ${total} is paid off`
     : `${name} says ${formatAmount(item.repayment.amount)} of the ${total} is paid back`;
 }
 
-/** The second line: the qaryz note, or what a settle-up cancels out. */
+/** The second line: the qaryz note or bill, or what a settle-up cancels out. */
 function detail(item: InboxItem) {
   if (item.kind === "settlement") {
     return item.settlement.offset > 0
       ? `${formatAmount(item.settlement.offset)} you owe each other cancels out`
       : undefined;
+  }
+  if (item.bill) {
+    return `${item.bill.note ?? "A split bill"}, ${formatAmount(item.bill.total)} split ${item.bill.shareCount} ways`;
   }
   return item.debt.note;
 }

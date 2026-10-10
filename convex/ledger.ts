@@ -1,8 +1,28 @@
+import { ConvexError } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { remaining } from "./amounts";
 
 type Ctx = QueryCtx | MutationCtx;
+
+const MAX_AMOUNT = 100_000_000_000_000; // one trillion, in hundredths
+const MAX_NOTE_LENGTH = 140;
+
+/** Throws unless `amount` is a whole number of hundredths in range. */
+export function checkAmount(amount: number) {
+  if (!Number.isInteger(amount) || amount <= 0 || amount > MAX_AMOUNT) {
+    throw new ConvexError("Enter an amount greater than zero.");
+  }
+}
+
+/** Trims a note, returning undefined when empty; throws if it's too long. */
+export function cleanNote(note: string | undefined) {
+  const trimmed = note?.trim();
+  if (trimmed && trimmed.length > MAX_NOTE_LENGTH) {
+    throw new ConvexError(`Keep the note under ${MAX_NOTE_LENGTH} characters.`);
+  }
+  return trimmed || undefined;
+}
 
 /** Approved qaryz where `borrowerId` owes `lenderId`, oldest first. */
 export async function openDebts(

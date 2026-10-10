@@ -1,26 +1,119 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
+@custom-variant dark (&:is(.dark *));
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-onest);
+  --font-heading: var(--font-unbounded);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  /* Money owed to you is written in ink; money you owe is marked in red pen. */
+  --color-owed: var(--owed);
+  --color-owe: var(--owe);
+  --color-grid: var(--grid);
+  --color-margin: var(--margin);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+/* A squared school notebook: cool paper, faint blue grid, ballpoint ink. */
+:root {
+  --background: oklch(0.978 0.005 250);
+  --foreground: oklch(0.245 0.035 268);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.245 0.035 268);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.245 0.035 268);
+  --primary: oklch(0.47 0.19 265);
+  --primary-foreground: oklch(0.99 0.004 265);
+  --secondary: oklch(0.95 0.022 268);
+  --secondary-foreground: oklch(0.38 0.15 265);
+  --muted: oklch(0.958 0.008 250);
+  --muted-foreground: oklch(0.52 0.035 268);
+  --accent: oklch(0.95 0.022 268);
+  --accent-foreground: oklch(0.38 0.15 265);
+  --destructive: oklch(0.58 0.2 25);
+  --border: oklch(0.91 0.013 255);
+  --input: oklch(0.89 0.016 255);
+  --ring: oklch(0.47 0.19 265 / 60%);
+  --owed: oklch(0.47 0.19 265);
+  --owe: oklch(0.58 0.2 25);
+  --grid: oklch(0.47 0.12 250 / 9%);
+  --margin: oklch(0.65 0.17 22 / 55%);
+  --radius: 0.625rem;
+}
+
+.dark {
+  --background: oklch(0.18 0.03 265);
+  --foreground: oklch(0.94 0.012 260);
+  --card: oklch(0.215 0.033 265);
+  --card-foreground: oklch(0.94 0.012 260);
+  --popover: oklch(0.235 0.035 265);
+  --popover-foreground: oklch(0.94 0.012 260);
+  --primary: oklch(0.76 0.12 270);
+  --primary-foreground: oklch(0.18 0.03 265);
+  --secondary: oklch(0.28 0.045 268);
+  --secondary-foreground: oklch(0.86 0.07 270);
+  --muted: oklch(0.255 0.033 265);
+  --muted-foreground: oklch(0.72 0.035 265);
+  --accent: oklch(0.28 0.045 268);
+  --accent-foreground: oklch(0.86 0.07 270);
+  --destructive: oklch(0.7 0.17 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.76 0.12 270 / 60%);
+  --owed: oklch(0.78 0.12 270);
+  --owe: oklch(0.72 0.16 22);
+  --grid: oklch(0.8 0.08 260 / 5.5%);
+  --margin: oklch(0.7 0.17 22 / 40%);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+  }
+  body {
+    @apply bg-background text-foreground;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 24px 24px;
+    background-position: -1px -1px;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@utility font-display {
+  font-family: var(--font-unbounded);
+  font-feature-settings: "tnum" 1;
+  letter-spacing: -0.02em;
 }

@@ -1,0 +1,165 @@
+"use client";
+
+import { useQuery } from "convex/react";
+import { BellIcon } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { MemberAvatar } from "@/components/member-avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  Popover,
+  PopoverContent,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
+import { api } from "@/convex/_generated/api";
+import type { FunctionReturnType } from "convex/server";
+import { useDebtActions } from "@/hooks/use-debt-actions";
+import { formatAmount } from "@/lib/money";
+import { firstName } from "@/lib/names";
+import { timeAgo } from "@/lib/time";
+
+type InboxItem = FunctionReturnType<typeof api.debts.inbox>[number];
+
+function headline(item: InboxItem) {
+  const name = firstName(item.counterpart.name);
+  const amount = formatAmount(item.debt.amount);
+  return item.kind === "approval"
+    ? `${name} says you owe ${amount}`
+    : `${name} says the ${amount} is paid back`;
+}
+
+/** Shows a toast for anything that lands in the inbox while the app is open. */
+function useArrivalToasts(items: InboxItem[] | undefined) {
+  const seen = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (!items) {
+      return;
+    }
+    const keys = items.map((item) => `${item.kind}:${item.debt._id}`);
+    if (seen.current === null) {
+      seen.current = new Set(keys);
+      return;
+    }
+    items.forEach((item, index) => {
+      if (!seen.current!.has(keys[index])) {
+        toast.add({
+          title: headline(item),
+          description: item.debt.note
+            ? `${item.debt.note}, in ${item.groupName}`
+            : `In ${item.groupName}`,
+          priority: "high",
+        });
+      }
+    });
+    seen.current = new Set(keys);
+  }, [items]);
+}
+
+export function InboxButton() {
+  const items = useQuery(api.debts.inbox);
+  useArrivalToasts(items);
+  const count = items?.length ?? 0;
+
+  return (
+    <Popover>
+      <PopoverTrigger
+        render={<Button variant="ghost" size="icon" className="relative" />}
+        aria-label={count ? `Inbox, ${count} waiting on you` : "Inbox"}
+      >
+        <BellIcon />
+        {count ? (
+          <Badge className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 text-[0.65rem] tabular-nums">
+            {count}
+          </Badge>
+        ) : null}
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-[22rem] max-w-[calc(100vw-1rem)] gap-0 p-0">
+        <PopoverHeader className="border-b px-4 py-3">
+          <PopoverTitle>Waiting on you</PopoverTitle>
+        </PopoverHeader>
+        {count === 0 ? (
+          <Empty className="py-10">
+            <EmptyHeader>
+              <EmptyTitle>Nothing to answer</EmptyTitle>
+              <EmptyDescription>
+                When someone says you owe them, or that they paid you back,
+                it shows up here.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ul className="flex max-h-[min(28rem,70vh)] flex-col divide-y overflow-y-auto">
+            {items?.map((item) => (
+              <li key={`${item.kind}:${item.debt._id}`}>
+                <InboxRow item={item} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function InboxRow({ item }: { item: InboxItem }) {
+  const { run, isPending, isBusy } = useDebtActions();
+  const debtId = item.debt._id;
+  const [no, yes] =
+    item.kind === "approval"
+      ? (["decline", "approve"] as const)
+      : (["rejectRepayment", "settle"] as const);
+
+  return (
+    <div className="flex gap-3 px-4 py-3">
+      <MemberAvatar name={item.counterpart.name} image={item.counterpart.image} />
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <div className="flex flex-col gap-0.5">
+          <p className="text-sm font-medium">{headline(item)}</p>
+          {item.debt.note ? (
+            <p className="text-sm text-muted-foreground">{item.debt.note}</p>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            <Link
+              href={`/g/${item.debt.groupId}`}
+              className="underline-offset-2 hover:underline"
+            >
+              {item.groupName}
+            </Link>
+            , {timeAgo(item.at)}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={isBusy(debtId)}
+            onClick={() => run(no, debtId)}
+          >
+            {isPending(debtId, no) ? <Spinner data-icon="inline-start" /> : null}
+            {item.kind === "approval" ? "Decline" : "Not yet"}
+          </Button>
+          <Button
+            size="sm"
+            disabled={isBusy(debtId)}
+            onClick={() => run(yes, debtId)}
+          >
+            {isPending(debtId, yes) ? <Spinner data-icon="inline-start" /> : null}
+            {item.kind === "approval" ? "Approve" : "Confirm"}
+          </Button>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -9,10 +9,11 @@ import { errorMessage } from "@/lib/errors";
 
 export type DebtAction = "approve" | "decline" | "cancel";
 export type RepaymentAction = "confirmRepayment" | "rejectRepayment";
+export type SettlementAction = "confirmSettlement" | "rejectSettlement";
 
 /**
- * Status changes on a qaryz or on a payment someone recorded against it,
- * each reported in a toast.
+ * Status changes on a qaryz, a payment someone recorded against it, or a
+ * settle-up, each reported in a toast.
  */
 export function useDebtActions() {
   const approve = useMutation(api.debts.approve);
@@ -20,6 +21,8 @@ export function useDebtActions() {
   const cancel = useMutation(api.debts.cancel);
   const confirmRepayment = useMutation(api.repayments.confirm);
   const rejectRepayment = useMutation(api.repayments.reject);
+  const confirmSettlement = useMutation(api.settlements.confirm);
+  const rejectSettlement = useMutation(api.settlements.reject);
   const [pending, setPending] = useState<string | null>(null);
 
   async function perform(key: string, call: () => Promise<string>) {
@@ -59,10 +62,22 @@ export function useDebtActions() {
     });
   }
 
+  function runSettlement(action: SettlementAction, settlementId: Id<"settlements">) {
+    return perform(`${settlementId}:${action}`, async () => {
+      if (action === "rejectSettlement") {
+        await rejectSettlement({ settlementId });
+        return "Marked as not received";
+      }
+      const { allSquare } = await confirmSettlement({ settlementId });
+      return allSquare ? "Confirmed. You're all square." : "Settle-up confirmed";
+    });
+  }
+
   return {
     runDebt,
     runRepayment,
-    isPending: (id: string, action: DebtAction | RepaymentAction) =>
+    runSettlement,
+    isPending: (id: string, action: DebtAction | RepaymentAction | SettlementAction) =>
       pending === `${id}:${action}`,
     isBusy: (id: string) => pending?.startsWith(`${id}:`) ?? false,
   };

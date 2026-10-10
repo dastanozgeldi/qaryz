@@ -99,9 +99,10 @@ function DebtRow({
   const waitingPayment = debt.repayments.find(
     (repayment) => repayment.status === "pending",
   );
-  const confirmedCount = debt.repayments.filter(
+  const confirmed = debt.repayments.filter(
     (repayment) => repayment.status === "confirmed",
-  ).length;
+  );
+  const offsets = confirmed.filter((repayment) => repayment.kind === "offset");
 
   // Show the other person's face; for other people's qaryz, the borrower's.
   const face = membersById.get(iOwe ? debt.lenderId : debt.borrowerId);
@@ -119,10 +120,13 @@ function DebtRow({
     status = `Approved ${timeAgo(debt.respondedAt ?? debt._creationTime)}`;
   } else if (debt.status === "settled") {
     const when = timeAgo(debt.settledAt ?? debt._creationTime);
-    status =
-      confirmedCount > 1
-        ? `Paid off in ${confirmedCount} payments, ${when}`
-        : `Paid off ${when}`;
+    if (confirmed.length > 0 && offsets.length === confirmed.length) {
+      status = `Cancelled out when settling up, ${when}`;
+    } else if (confirmed.length > 1) {
+      status = `Paid off in ${confirmed.length} ${offsets.length ? "parts" : "payments"}, ${when}`;
+    } else {
+      status = `Paid off ${when}`;
+    }
   } else {
     status = `Declined by ${iOwe ? "you" : borrower}`;
   }
@@ -262,7 +266,9 @@ function paymentLine(
   const amount = formatAmount(repayment.amount);
   const when = timeAgo(repayment.respondedAt ?? repayment._creationTime);
   if (repayment.status === "confirmed") {
-    return `${amount} paid back, ${when}`;
+    return repayment.kind === "offset"
+      ? `${amount} cancelled out when settling up, ${when}`
+      : `${amount} paid back, ${when}`;
   }
   if (repayment.status === "pending") {
     return who.iLent

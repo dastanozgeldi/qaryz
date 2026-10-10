@@ -72,8 +72,31 @@ export default defineSchema({
     recordedBy: v.union(v.literal("lender"), v.literal("borrower")),
     status: repaymentStatus,
     respondedAt: v.optional(v.number()),
+    // "offset" when settling up cancelled it against money owed the other
+    // way. Missing means an actual payment.
+    kind: v.optional(v.union(v.literal("payment"), v.literal("offset"))),
+    // Set on the repayments a settle-up spread across several qaryz.
+    settlementId: v.optional(v.id("settlements")),
   })
     .index("by_debt", ["debtId"])
     .index("by_group", ["groupId"])
     .index("by_lender_and_status", ["lenderId", "status"]),
+
+  // Settling up everything between two people in a group: what they owe each
+  // other cancels out (`offset`), and the one who owes more pays the rest, or
+  // part of it (`cash`). When confirmed, it's spread across their open qaryz,
+  // oldest first, as repayments. A settle-up recorded by the payer with cash
+  // in it waits for the receiver to confirm; anything else applies at once.
+  settlements: defineTable({
+    groupId: v.id("groups"),
+    payerId: v.string(),
+    receiverId: v.string(),
+    offset: v.number(),
+    cash: v.number(),
+    recordedBy: v.union(v.literal("payer"), v.literal("receiver")),
+    status: repaymentStatus,
+    respondedAt: v.optional(v.number()),
+  })
+    .index("by_group", ["groupId"])
+    .index("by_receiver_and_status", ["receiverId", "status"]),
 });

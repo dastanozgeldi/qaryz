@@ -61,7 +61,7 @@ export const inbox = query({
     if (!userId) {
       return [];
     }
-    const [approvals, claims] = await Promise.all([
+    const [approvals, claims, settlements] = await Promise.all([
       ctx.db
         .query("debts")
         .withIndex("by_borrower_and_status", (q) =>
@@ -74,6 +74,12 @@ export const inbox = query({
           q.eq("lenderId", userId).eq("status", "pending"),
         )
         .collect(),
+      ctx.db
+        .query("settlements")
+        .withIndex("by_receiver_and_status", (q) =>
+          q.eq("receiverId", userId).eq("status", "pending"),
+        )
+        .collect(),
     ]);
 
     const claimItems = await Promise.all(
@@ -82,6 +88,7 @@ export const inbox = query({
         return debt
           ? {
               kind: "repayment" as const,
+              groupId: debt.groupId,
               debt,
               repayment,
               counterpartId: debt.borrowerId,
@@ -93,18 +100,26 @@ export const inbox = query({
     const items = [
       ...approvals.map((debt) => ({
         kind: "approval" as const,
+        groupId: debt.groupId,
         debt,
         counterpartId: debt.lenderId,
         at: debt._creationTime,
       })),
       ...claimItems.filter((item) => item !== null),
+      ...settlements.map((settlement) => ({
+        kind: "settlement" as const,
+        groupId: settlement.groupId,
+        settlement,
+        counterpartId: settlement.payerId,
+        at: settlement._creationTime,
+      })),
     ];
 
     const enriched = await Promise.all(
       items.map(async (item) => {
         const [group, counterpart] = await Promise.all([
-          ctx.db.get(item.debt.groupId),
-          getMembership(ctx, item.debt.groupId, item.counterpartId),
+          ctx.db.get(item.groupId),
+          getMembership(ctx, item.groupId, item.counterpartId),
         ]);
         return {
           ...item,

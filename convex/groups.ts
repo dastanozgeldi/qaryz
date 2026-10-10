@@ -274,6 +274,13 @@ export const leave = mutation({
       for (const repayment of repayments) {
         await ctx.db.delete(repayment._id);
       }
+      const settlements = await ctx.db
+        .query("settlements")
+        .withIndex("by_group", (q) => q.eq("groupId", groupId))
+        .collect();
+      for (const settlement of settlements) {
+        await ctx.db.delete(settlement._id);
+      }
       for (const debt of debts) {
         await ctx.db.delete(debt._id);
       }

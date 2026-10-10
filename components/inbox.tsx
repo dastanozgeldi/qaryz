@@ -34,6 +34,11 @@ type InboxItem = FunctionReturnType<typeof api.debts.inbox>[number];
 
 function headline(item: InboxItem) {
   const name = firstName(item.counterpart.name);
+  if (item.kind === "settlement") {
+    return item.settlement.cash > 0
+      ? `${name} says they paid you ${formatAmount(item.settlement.cash)} to settle up`
+      : `${name} settled up with you`;
+  }
   const total = formatAmount(item.debt.amount);
   if (item.kind === "approval") {
     return `${name} says you owe ${total}`;
@@ -43,10 +48,23 @@ function headline(item: InboxItem) {
     : `${name} says ${formatAmount(item.repayment.amount)} of the ${total} is paid back`;
 }
 
+/** The second line: the qaryz note, or what a settle-up cancels out. */
+function detail(item: InboxItem) {
+  if (item.kind === "settlement") {
+    return item.settlement.offset > 0
+      ? `${formatAmount(item.settlement.offset)} you owe each other cancels out`
+      : undefined;
+  }
+  return item.debt.note;
+}
+
 function itemKey(item: InboxItem) {
-  return item.kind === "approval"
-    ? `approval:${item.debt._id}`
-    : `repayment:${item.repayment._id}`;
+  if (item.kind === "approval") {
+    return `approval:${item.debt._id}`;
+  }
+  return item.kind === "repayment"
+    ? `repayment:${item.repayment._id}`
+    : `settlement:${item.settlement._id}`;
 }
 
 /** Shows a toast for anything that lands in the inbox while the app is open. */
@@ -66,8 +84,8 @@ function useArrivalToasts(items: InboxItem[] | undefined) {
       if (!seen.current!.has(keys[index])) {
         toast.add({
           title: headline(item),
-          description: item.debt.note
-            ? `${item.debt.note}, in ${item.groupName}`
+          description: detail(item)
+            ? `${detail(item)}, in ${item.groupName}`
             : `In ${item.groupName}`,
           priority: "high",
         });
@@ -124,27 +142,44 @@ export function InboxButton() {
 }
 
 function InboxRow({ item }: { item: InboxItem }) {
-  const { runDebt, runRepayment, isPending, isBusy } = useDebtActions();
-  const answer =
-    item.kind === "approval"
-      ? {
-          busy: isBusy(item.debt._id),
-          noLabel: "Decline",
-          yesLabel: "Approve",
-          noPending: isPending(item.debt._id, "decline"),
-          yesPending: isPending(item.debt._id, "approve"),
-          onNo: () => runDebt("decline", item.debt._id),
-          onYes: () => runDebt("approve", item.debt._id),
-        }
-      : {
-          busy: isBusy(item.repayment._id),
-          noLabel: "Not yet",
-          yesLabel: "Confirm",
-          noPending: isPending(item.repayment._id, "rejectRepayment"),
-          yesPending: isPending(item.repayment._id, "confirmRepayment"),
-          onNo: () => runRepayment("rejectRepayment", item.repayment._id),
-          onYes: () => runRepayment("confirmRepayment", item.repayment._id),
-        };
+  const { runDebt, runRepayment, runSettlement, isPending, isBusy } =
+    useDebtActions();
+  let answer;
+  if (item.kind === "approval") {
+    const id = item.debt._id;
+    answer = {
+      busy: isBusy(id),
+      noLabel: "Decline",
+      yesLabel: "Approve",
+      noPending: isPending(id, "decline"),
+      yesPending: isPending(id, "approve"),
+      onNo: () => runDebt("decline", id),
+      onYes: () => runDebt("approve", id),
+    };
+  } else if (item.kind === "repayment") {
+    const id = item.repayment._id;
+    answer = {
+      busy: isBusy(id),
+      noLabel: "Not yet",
+      yesLabel: "Confirm",
+      noPending: isPending(id, "rejectRepayment"),
+      yesPending: isPending(id, "confirmRepayment"),
+      onNo: () => runRepayment("rejectRepayment", id),
+      onYes: () => runRepayment("confirmRepayment", id),
+    };
+  } else {
+    const id = item.settlement._id;
+    answer = {
+      busy: isBusy(id),
+      noLabel: "Not yet",
+      yesLabel: "Confirm",
+      noPending: isPending(id, "rejectSettlement"),
+      yesPending: isPending(id, "confirmSettlement"),
+      onNo: () => runSettlement("rejectSettlement", id),
+      onYes: () => runSettlement("confirmSettlement", id),
+    };
+  }
+  const note = detail(item);
 
   return (
     <div className="flex gap-3 px-4 py-3">
@@ -152,12 +187,12 @@ function InboxRow({ item }: { item: InboxItem }) {
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex flex-col gap-0.5">
           <p className="text-sm font-medium">{headline(item)}</p>
-          {item.debt.note ? (
-            <p className="text-sm text-muted-foreground">{item.debt.note}</p>
+          {note ? (
+            <p className="text-sm text-muted-foreground">{note}</p>
           ) : null}
           <p className="text-xs text-muted-foreground">
             <Link
-              href={`/g/${item.debt.groupId}`}
+              href={`/g/${item.groupId}`}
               className="underline-offset-2 hover:underline"
             >
               {item.groupName}

@@ -25,13 +25,20 @@ import { AddDebtDialog } from "./add-debt-dialog";
 import { DebtList } from "./debt-list";
 import { GroupMenu } from "./group-menu";
 import { InviteDialog, InviteLink } from "./invite";
-import type { Debt, Group } from "./types";
+import { PendingSettlements } from "./pending-settlements";
+import { PeopleList } from "./people-list";
+import { SettleUpDialog } from "./settle-up-dialog";
+import type { Debt, Group, Settlement } from "./types";
 
 export function GroupView({ groupId }: { groupId: string }) {
   const { isAuthenticated } = useConvexAuth();
   const group = useQuery(api.groups.get, { groupId });
   const debts = useQuery(
     api.debts.listForGroup,
+    group ? { groupId: group._id } : "skip",
+  );
+  const settlements = useQuery(
+    api.settlements.listPending,
     group ? { groupId: group._id } : "skip",
   );
 
@@ -53,16 +60,25 @@ export function GroupView({ groupId }: { groupId: string }) {
   if (group === null || debts === null) {
     return <GroupNotFound />;
   }
-  if (group === undefined || debts === undefined) {
+  if (group === undefined || debts === undefined || settlements === undefined) {
     return <GroupSkeleton />;
   }
-  return <GroupLoaded group={group} debts={debts} />;
+  return <GroupLoaded group={group} debts={debts} settlements={settlements} />;
 }
 
-function GroupLoaded({ group, debts }: { group: Group; debts: Debt[] }) {
+function GroupLoaded({
+  group,
+  debts,
+  settlements,
+}: {
+  group: Group;
+  debts: Debt[];
+  settlements: Settlement[];
+}) {
   const [inviteOpen, setInviteOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [addFor, setAddFor] = useState<string | null>(null);
+  const [settleWith, setSettleWith] = useState<string | null>(null);
 
   const viewerId = group.viewerId;
   const others = group.members.filter((member) => member.userId !== viewerId);
@@ -75,6 +91,9 @@ function GroupLoaded({ group, debts }: { group: Group; debts: Debt[] }) {
       (debt.status === "active" &&
         debt.lenderId === viewerId &&
         debt.repayments.some((repayment) => repayment.status === "pending")),
+  );
+  const settlementsForYou = settlements.filter(
+    (settlement) => settlement.receiverId === viewerId,
   );
   const open = debts.filter(
     (debt) =>
@@ -201,51 +220,28 @@ function GroupLoaded({ group, debts }: { group: Group; debts: Debt[] }) {
         </div>
       </section>
 
-
-      {waitingOnYou.length ? (
+      {waitingOnYou.length || settlementsForYou.length ? (
         <section className="flex flex-col gap-1">
           <SectionHeading>Waiting on you</SectionHeading>
-          <DebtList group={group} debts={waitingOnYou} />
+          {settlementsForYou.length ? (
+            <PendingSettlements group={group} settlements={settlementsForYou} />
+          ) : null}
+          {waitingOnYou.length ? (
+            <DebtList group={group} debts={waitingOnYou} />
+          ) : null}
         </section>
       ) : null}
 
       {!alone ? (
         <section className="flex flex-col gap-1">
           <SectionHeading>People</SectionHeading>
-          <ul className="flex flex-col divide-y">
-            {others.map((member) => {
-              const amount = balances.byPerson.get(member.userId) ?? 0;
-              return (
-                <li key={member.userId} className="flex items-center gap-3 py-3">
-                  <MemberAvatar name={member.name} image={member.image} />
-                  <p className="min-w-0 flex-1 truncate font-medium">{member.name}</p>
-                  <p
-                    className={cn(
-                      "shrink-0 text-sm",
-                      amount > 0 && "text-owed",
-                      amount < 0 && "text-owe",
-                      amount === 0 && "text-muted-foreground",
-                    )}
-                  >
-                    {amount > 0 ? "owes you " : amount < 0 ? "you owe " : "all square"}
-                    {amount !== 0 ? (
-                      <span className="font-display font-medium">
-                        {formatAmount(amount)}
-                      </span>
-                    ) : null}
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Add a qaryz for ${member.name}`}
-                    onClick={() => openAdd(member.userId)}
-                  >
-                    <PlusIcon />
-                  </Button>
-                </li>
-              );
-            })}
-          </ul>
+          <PeopleList
+            group={group}
+            debts={debts}
+            settlements={settlements}
+            onAdd={openAdd}
+            onSettleUp={setSettleWith}
+          />
         </section>
       ) : null}
 
@@ -291,6 +287,13 @@ function GroupLoaded({ group, debts }: { group: Group; debts: Debt[] }) {
         open={addOpen}
         onOpenChange={setAddOpen}
         initialBorrowerId={addFor}
+      />
+      <SettleUpDialog
+        group={group}
+        debts={debts}
+        settlements={settlements}
+        counterpartId={settleWith}
+        onClose={() => setSettleWith(null)}
       />
     </div>
   );

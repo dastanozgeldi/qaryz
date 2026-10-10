@@ -1,31 +1,9 @@
 import { ConvexError, v } from "convex/values";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
 import { requireUserId } from "./access";
 import { remaining } from "./amounts";
-
-async function pendingRepayment(ctx: MutationCtx, debtId: Id<"debts">) {
-  return await ctx.db
-    .query("repayments")
-    .withIndex("by_debt", (q) => q.eq("debtId", debtId))
-    .filter((q) => q.eq(q.field("status"), "pending"))
-    .first();
-}
-
-/** Adds a confirmed payment to the qaryz, settling it once it's paid off. */
-async function applyPayment(
-  ctx: MutationCtx,
-  debt: Doc<"debts">,
-  amount: number,
-) {
-  const repaid = (debt.repaid ?? 0) + amount;
-  const paidOff = repaid >= debt.amount;
-  await ctx.db.patch(debt._id, {
-    repaid,
-    ...(paidOff ? { status: "settled" as const, settledAt: Date.now() } : {}),
-  });
-  return paidOff;
-}
+import { applyPayment, pendingRepayment, pendingSettlement } from "./ledger";
 
 /**
  * Records money paid back towards a qaryz. From the lender it counts right
@@ -55,6 +33,11 @@ export const record = mutation({
       throw new ConvexError("Enter an amount greater than zero.");
     }
 
+    if (await pendingSettlement(ctx, debt.groupId, debt.lenderId, debt.borrowerId)) {
+      throw new ConvexError(
+        "There's a settle-up between you two waiting to be confirmed. Answer that first.",
+      );
+    }
     const pending = await pendingRepayment(ctx, debtId);
     if (role === "borrower") {
       if (pending) {

@@ -7,3 +7,6 @@ export type Debt = NonNullable<
   FunctionReturnType<typeof api.debts.listForGroup>
 >[number];
 export type Repayment = Debt["repayments"][number];
+export type Settlement = FunctionReturnType<
+  typeof api.settlements.listPending
+>[number];

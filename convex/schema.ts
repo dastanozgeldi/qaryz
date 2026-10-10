@@ -8,8 +8,17 @@ export const debtStatus = v.union(
   v.literal("active"),
   // Rejected by the borrower.
   v.literal("declined"),
-  // Paid back, confirmed by the lender.
+  // Fully paid back: confirmed repayments add up to the amount.
   v.literal("settled"),
+);
+
+export const repaymentStatus = v.union(
+  // Recorded by the borrower, waiting for the lender to confirm.
+  v.literal("pending"),
+  // Counts towards the qaryz being paid back.
+  v.literal("confirmed"),
+  // The lender said they haven't received it.
+  v.literal("rejected"),
 );
 
 export default defineSchema({
@@ -43,12 +52,28 @@ export default defineSchema({
     note: v.optional(v.string()),
     status: debtStatus,
     respondedAt: v.optional(v.number()),
-    // Set when the borrower says they paid it back; cleared if the lender
-    // says they haven't received it.
-    repaymentClaimedAt: v.optional(v.number()),
+    // Sum of confirmed repayments, in hundredths. Missing means nothing has
+    // been paid back yet; read it through `remaining()` in amounts.ts.
+    repaid: v.optional(v.number()),
     settledAt: v.optional(v.number()),
   })
     .index("by_group", ["groupId"])
     .index("by_borrower_and_status", ["borrowerId", "status"])
+    .index("by_lender_and_status", ["lenderId", "status"]),
+
+  // Money paid back towards a qaryz, all at once or in parts. When the lender
+  // records it, it's confirmed straight away; when the borrower does, the
+  // lender has to confirm it. A borrower has at most one pending at a time.
+  repayments: defineTable({
+    debtId: v.id("debts"),
+    groupId: v.id("groups"),
+    lenderId: v.string(),
+    amount: v.number(),
+    recordedBy: v.union(v.literal("lender"), v.literal("borrower")),
+    status: repaymentStatus,
+    respondedAt: v.optional(v.number()),
+  })
+    .index("by_debt", ["debtId"])
+    .index("by_group", ["groupId"])
     .index("by_lender_and_status", ["lenderId", "status"]),
 });

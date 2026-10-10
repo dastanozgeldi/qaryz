@@ -23,6 +23,7 @@ import {
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/convex/_generated/api";
+import { remaining } from "@/convex/amounts";
 import type { FunctionReturnType } from "convex/server";
 import { useDebtActions } from "@/hooks/use-debt-actions";
 import { formatAmount } from "@/lib/money";
@@ -33,10 +34,19 @@ type InboxItem = FunctionReturnType<typeof api.debts.inbox>[number];
 
 function headline(item: InboxItem) {
   const name = firstName(item.counterpart.name);
-  const amount = formatAmount(item.debt.amount);
+  const total = formatAmount(item.debt.amount);
+  if (item.kind === "approval") {
+    return `${name} says you owe ${total}`;
+  }
+  return item.repayment.amount >= remaining(item.debt)
+    ? `${name} says the ${total} is paid off`
+    : `${name} says ${formatAmount(item.repayment.amount)} of the ${total} is paid back`;
+}
+
+function itemKey(item: InboxItem) {
   return item.kind === "approval"
-    ? `${name} says you owe ${amount}`
-    : `${name} says the ${amount} is paid back`;
+    ? `approval:${item.debt._id}`
+    : `repayment:${item.repayment._id}`;
 }
 
 /** Shows a toast for anything that lands in the inbox while the app is open. */
@@ -47,7 +57,7 @@ function useArrivalToasts(items: InboxItem[] | undefined) {
     if (!items) {
       return;
     }
-    const keys = items.map((item) => `${item.kind}:${item.debt._id}`);
+    const keys = items.map(itemKey);
     if (seen.current === null) {
       seen.current = new Set(keys);
       return;
@@ -102,7 +112,7 @@ export function InboxButton() {
         ) : (
           <ul className="flex max-h-[min(28rem,70vh)] flex-col divide-y overflow-y-auto">
             {items?.map((item) => (
-              <li key={`${item.kind}:${item.debt._id}`}>
+              <li key={itemKey(item)}>
                 <InboxRow item={item} />
               </li>
             ))}
@@ -114,12 +124,27 @@ export function InboxButton() {
 }
 
 function InboxRow({ item }: { item: InboxItem }) {
-  const { run, isPending, isBusy } = useDebtActions();
-  const debtId = item.debt._id;
-  const [no, yes] =
+  const { runDebt, runRepayment, isPending, isBusy } = useDebtActions();
+  const answer =
     item.kind === "approval"
-      ? (["decline", "approve"] as const)
-      : (["rejectRepayment", "settle"] as const);
+      ? {
+          busy: isBusy(item.debt._id),
+          noLabel: "Decline",
+          yesLabel: "Approve",
+          noPending: isPending(item.debt._id, "decline"),
+          yesPending: isPending(item.debt._id, "approve"),
+          onNo: () => runDebt("decline", item.debt._id),
+          onYes: () => runDebt("approve", item.debt._id),
+        }
+      : {
+          busy: isBusy(item.repayment._id),
+          noLabel: "Not yet",
+          yesLabel: "Confirm",
+          noPending: isPending(item.repayment._id, "rejectRepayment"),
+          yesPending: isPending(item.repayment._id, "confirmRepayment"),
+          onNo: () => runRepayment("rejectRepayment", item.repayment._id),
+          onYes: () => runRepayment("confirmRepayment", item.repayment._id),
+        };
 
   return (
     <div className="flex gap-3 px-4 py-3">
@@ -141,22 +166,13 @@ function InboxRow({ item }: { item: InboxItem }) {
           </p>
         </div>
         <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={isBusy(debtId)}
-            onClick={() => run(no, debtId)}
-          >
-            {isPending(debtId, no) ? <Spinner data-icon="inline-start" /> : null}
-            {item.kind === "approval" ? "Decline" : "Not yet"}
+          <Button size="sm" variant="outline" disabled={answer.busy} onClick={answer.onNo}>
+            {answer.noPending ? <Spinner data-icon="inline-start" /> : null}
+            {answer.noLabel}
           </Button>
-          <Button
-            size="sm"
-            disabled={isBusy(debtId)}
-            onClick={() => run(yes, debtId)}
-          >
-            {isPending(debtId, yes) ? <Spinner data-icon="inline-start" /> : null}
-            {item.kind === "approval" ? "Approve" : "Confirm"}
+          <Button size="sm" disabled={answer.busy} onClick={answer.onYes}>
+            {answer.yesPending ? <Spinner data-icon="inline-start" /> : null}
+            {answer.yesLabel}
           </Button>
         </div>
       </div>

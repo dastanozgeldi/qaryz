@@ -11,7 +11,10 @@ import {
 const MAX_AMOUNT = 100_000_000_000_000; // one trillion, in hundredths
 const MAX_NOTE_LENGTH = 140;
 
-/** Every qaryz in a group, newest first. Declined ones only show to the two people involved. */
+/**
+ * Every qaryz in a group, newest first, each with its repayments (oldest
+ * first). Declined ones only show to the two people involved.
+ */
 export const listForGroup = query({
   args: { groupId: v.id("groups") },
   handler: async (ctx, { groupId }) => {
@@ -19,17 +22,34 @@ export const listForGroup = query({
     if (!userId || !(await getMembership(ctx, groupId, userId))) {
       return null;
     }
-    const debts = await ctx.db
-      .query("debts")
-      .withIndex("by_group", (q) => q.eq("groupId", groupId))
-      .order("desc")
-      .collect();
-    return debts.filter(
-      (debt) =>
-        debt.status !== "declined" ||
-        debt.lenderId === userId ||
-        debt.borrowerId === userId,
-    );
+    const [debts, repayments] = await Promise.all([
+      ctx.db
+        .query("debts")
+        .withIndex("by_group", (q) => q.eq("groupId", groupId))
+        .order("desc")
+        .collect(),
+      ctx.db
+        .query("repayments")
+        .withIndex("by_group", (q) => q.eq("groupId", groupId))
+        .collect(),
+    ]);
+    const repaymentsByDebt = new Map<Id<"debts">, Doc<"repayments">[]>();
+    for (const repayment of repayments) {
+      const list = repaymentsByDebt.get(repayment.debtId) ?? [];
+      list.push(repayment);
+      repaymentsByDebt.set(repayment.debtId, list);
+    }
+    return debts
+      .filter(
+        (debt) =>
+          debt.status !== "declined" ||
+          debt.lenderId === userId ||
+          debt.borrowerId === userId,
+      )
+      .map((debt) => ({
+        ...debt,
+        repayments: repaymentsByDebt.get(debt._id) ?? [],
+      }));
   },
 });
 
@@ -41,7 +61,7 @@ export const inbox = query({
     if (!userId) {
       return [];
     }
-    const [approvals, lent] = await Promise.all([
+    const [approvals, claims] = await Promise.all([
       ctx.db
         .query("debts")
         .withIndex("by_borrower_and_status", (q) =>
@@ -49,16 +69,27 @@ export const inbox = query({
         )
         .collect(),
       ctx.db
-        .query("debts")
+        .query("repayments")
         .withIndex("by_lender_and_status", (q) =>
-          q.eq("lenderId", userId).eq("status", "active"),
+          q.eq("lenderId", userId).eq("status", "pending"),
         )
         .collect(),
     ]);
-    const repayments = lent.filter(
-      (debt) => debt.repaymentClaimedAt !== undefined,
-    );
 
+    const claimItems = await Promise.all(
+      claims.map(async (repayment) => {
+        const debt = await ctx.db.get(repayment.debtId);
+        return debt
+          ? {
+              kind: "repayment" as const,
+              debt,
+              repayment,
+              counterpartId: debt.borrowerId,
+              at: repayment._creationTime,
+            }
+          : null;
+      }),
+    );
     const items = [
       ...approvals.map((debt) => ({
         kind: "approval" as const,
@@ -66,12 +97,7 @@ export const inbox = query({
         counterpartId: debt.lenderId,
         at: debt._creationTime,
       })),
-      ...repayments.map((debt) => ({
-        kind: "repayment" as const,
-        debt,
-        counterpartId: debt.borrowerId,
-        at: debt.repaymentClaimedAt!,
-      })),
+      ...claimItems.filter((item) => item !== null),
     ];
 
     const enriched = await Promise.all(
@@ -184,34 +210,5 @@ export const cancel = mutation({
   handler: async (ctx, { debtId }) => {
     await loadDebtFor(ctx, debtId, "lender", "pending");
     await ctx.db.delete(debtId);
-  },
-});
-
-/** Borrower says they've paid it back; the lender has to confirm. */
-export const claimRepayment = mutation({
-  args: { debtId: v.id("debts") },
-  handler: async (ctx, { debtId }) => {
-    const debt = await loadDebtFor(ctx, debtId, "borrower", "active");
-    if (debt.repaymentClaimedAt === undefined) {
-      await ctx.db.patch(debtId, { repaymentClaimedAt: Date.now() });
-    }
-  },
-});
-
-/** Lender says they haven't received the repayment yet. */
-export const rejectRepayment = mutation({
-  args: { debtId: v.id("debts") },
-  handler: async (ctx, { debtId }) => {
-    await loadDebtFor(ctx, debtId, "lender", "active");
-    await ctx.db.patch(debtId, { repaymentClaimedAt: undefined });
-  },
-});
-
-/** Lender marks it paid back, with or without a claim from the borrower. */
-export const settle = mutation({
-  args: { debtId: v.id("debts") },
-  handler: async (ctx, { debtId }) => {
-    await loadDebtFor(ctx, debtId, "lender", "active");
-    await ctx.db.patch(debtId, { status: "settled", settledAt: Date.now() });
   },
 });

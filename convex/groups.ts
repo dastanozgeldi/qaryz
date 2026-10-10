@@ -7,6 +7,7 @@ import {
   requireMembership,
   requireUserId,
 } from "./access";
+import { remaining } from "./amounts";
 import { authComponent } from "./auth";
 
 const INVITE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
@@ -91,10 +92,10 @@ export const mine = query({
     ]);
     const net = new Map<Id<"groups">, number>();
     for (const debt of owedToMe) {
-      net.set(debt.groupId, (net.get(debt.groupId) ?? 0) + debt.amount);
+      net.set(debt.groupId, (net.get(debt.groupId) ?? 0) + remaining(debt));
     }
     for (const debt of iOwe) {
-      net.set(debt.groupId, (net.get(debt.groupId) ?? 0) - debt.amount);
+      net.set(debt.groupId, (net.get(debt.groupId) ?? 0) - remaining(debt));
     }
 
     const groups = await Promise.all(
@@ -261,11 +262,18 @@ export const leave = mutation({
     }
     await ctx.db.delete(membership._id);
 
-    const remaining = await ctx.db
+    const stillInGroup = await ctx.db
       .query("members")
       .withIndex("by_group", (q) => q.eq("groupId", groupId))
       .first();
-    if (!remaining) {
+    if (!stillInGroup) {
+      const repayments = await ctx.db
+        .query("repayments")
+        .withIndex("by_group", (q) => q.eq("groupId", groupId))
+        .collect();
+      for (const repayment of repayments) {
+        await ctx.db.delete(repayment._id);
+      }
       for (const debt of debts) {
         await ctx.db.delete(debt._id);
       }

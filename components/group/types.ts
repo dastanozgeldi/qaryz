@@ -6,3 +6,4 @@ export type Member = Group["members"][number];
 export type Debt = NonNullable<
   FunctionReturnType<typeof api.debts.listForGroup>
 >[number];
+export type Repayment = Debt["repayments"][number];

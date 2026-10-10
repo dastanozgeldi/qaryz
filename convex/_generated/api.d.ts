@@ -9,10 +9,12 @@
  */
 
 import type * as access from "../access.js";
+import type * as amounts from "../amounts.js";
 import type * as auth from "../auth.js";
 import type * as debts from "../debts.js";
 import type * as groups from "../groups.js";
 import type * as http from "../http.js";
+import type * as repayments from "../repayments.js";
 
 import type {
   ApiFromModules,
@@ -22,10 +24,12 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   access: typeof access;
+  amounts: typeof amounts;
   auth: typeof auth;
   debts: typeof debts;
   groups: typeof groups;
   http: typeof http;
+  repayments: typeof repayments;
 }>;
 
 /**

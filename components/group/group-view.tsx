@@ -74,7 +74,7 @@ function GroupLoaded({ group, debts }: { group: Group; debts: Debt[] }) {
       (debt.status === "pending" && debt.borrowerId === viewerId) ||
       (debt.status === "active" &&
         debt.lenderId === viewerId &&
-        debt.repaymentClaimedAt !== undefined),
+        debt.repayments.some((repayment) => repayment.status === "pending")),
   );
   const open = debts.filter(
     (debt) =>

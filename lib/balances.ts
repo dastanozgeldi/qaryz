@@ -1,12 +1,16 @@
+import { remaining } from "@/convex/amounts";
+
 type ActiveDebt = {
   status: string;
   lenderId: string;
   borrowerId: string;
   amount: number;
+  repaid?: number;
 };
 
 /**
- * The viewer's position in a group, from approved (active) qaryz only.
+ * The viewer's position in a group, from what's still owed on approved
+ * (active) qaryz.
  * `byPerson` is netted per counterpart: positive means they owe the viewer.
  */
 export function computeBalances(viewerId: string, debts: ActiveDebt[]) {
@@ -16,9 +20,9 @@ export function computeBalances(viewerId: string, debts: ActiveDebt[]) {
       continue;
     }
     if (debt.lenderId === viewerId) {
-      byPerson.set(debt.borrowerId, (byPerson.get(debt.borrowerId) ?? 0) + debt.amount);
+      byPerson.set(debt.borrowerId, (byPerson.get(debt.borrowerId) ?? 0) + remaining(debt));
     } else if (debt.borrowerId === viewerId) {
-      byPerson.set(debt.lenderId, (byPerson.get(debt.lenderId) ?? 0) - debt.amount);
+      byPerson.set(debt.lenderId, (byPerson.get(debt.lenderId) ?? 0) - remaining(debt));
     }
   }
   let owedToYou = 0;

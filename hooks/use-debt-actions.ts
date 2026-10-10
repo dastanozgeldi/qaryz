@@ -7,40 +7,25 @@ import { api } from "@/convex/_generated/api";
 import type { Id } from "@/convex/_generated/dataModel";
 import { errorMessage } from "@/lib/errors";
 
-export type DebtAction =
-  | "approve"
-  | "decline"
-  | "cancel"
-  | "claimRepayment"
-  | "rejectRepayment"
-  | "settle";
+export type DebtAction = "approve" | "decline" | "cancel";
+export type RepaymentAction = "confirmRepayment" | "rejectRepayment";
 
-const confirmations: Record<DebtAction, string> = {
-  approve: "Approved",
-  decline: "Declined",
-  cancel: "Request cancelled",
-  claimRepayment: "Marked as paid back. Waiting for them to confirm.",
-  rejectRepayment: "Marked as not paid back yet",
-  settle: "Marked as paid back",
-};
-
-/** Runs a status change on a qaryz and reports the result in a toast. */
+/**
+ * Status changes on a qaryz or on a payment someone recorded against it,
+ * each reported in a toast.
+ */
 export function useDebtActions() {
-  const mutations: Record<DebtAction, ReturnType<typeof useMutation<typeof api.debts.approve>>> = {
-    approve: useMutation(api.debts.approve),
-    decline: useMutation(api.debts.decline),
-    cancel: useMutation(api.debts.cancel),
-    claimRepayment: useMutation(api.debts.claimRepayment),
-    rejectRepayment: useMutation(api.debts.rejectRepayment),
-    settle: useMutation(api.debts.settle),
-  };
+  const approve = useMutation(api.debts.approve);
+  const decline = useMutation(api.debts.decline);
+  const cancel = useMutation(api.debts.cancel);
+  const confirmRepayment = useMutation(api.repayments.confirm);
+  const rejectRepayment = useMutation(api.repayments.reject);
   const [pending, setPending] = useState<string | null>(null);
 
-  async function run(action: DebtAction, debtId: Id<"debts">) {
-    setPending(`${debtId}:${action}`);
+  async function perform(key: string, call: () => Promise<string>) {
+    setPending(key);
     try {
-      await mutations[action]({ debtId });
-      toast.add({ title: confirmations[action], type: "success" });
+      toast.add({ title: await call(), type: "success" });
     } catch (error) {
       toast.add({ title: errorMessage(error), type: "error" });
     } finally {
@@ -48,10 +33,37 @@ export function useDebtActions() {
     }
   }
 
+  function runDebt(action: DebtAction, debtId: Id<"debts">) {
+    return perform(`${debtId}:${action}`, async () => {
+      if (action === "approve") {
+        await approve({ debtId });
+        return "Approved";
+      }
+      if (action === "decline") {
+        await decline({ debtId });
+        return "Declined";
+      }
+      await cancel({ debtId });
+      return "Request cancelled";
+    });
+  }
+
+  function runRepayment(action: RepaymentAction, repaymentId: Id<"repayments">) {
+    return perform(`${repaymentId}:${action}`, async () => {
+      if (action === "rejectRepayment") {
+        await rejectRepayment({ repaymentId });
+        return "Marked as not received";
+      }
+      const { paidOff } = await confirmRepayment({ repaymentId });
+      return paidOff ? "Confirmed. It's paid off." : "Payment confirmed";
+    });
+  }
+
   return {
-    run,
-    isPending: (debtId: Id<"debts">, action: DebtAction) =>
-      pending === `${debtId}:${action}`,
-    isBusy: (debtId: Id<"debts">) => pending?.startsWith(`${debtId}:`) ?? false,
+    runDebt,
+    runRepayment,
+    isPending: (id: string, action: DebtAction | RepaymentAction) =>
+      pending === `${id}:${action}`,
+    isBusy: (id: string) => pending?.startsWith(`${id}:`) ?? false,
   };
 }

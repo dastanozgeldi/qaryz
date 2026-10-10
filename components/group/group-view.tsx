@@ -1,0 +1,358 @@
+"use client";
+
+import { useConvexAuth, useQuery } from "convex/react";
+import { PlusIcon, UserPlusIcon } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { MemberAvatar } from "@/components/member-avatar";
+import { AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { api } from "@/convex/_generated/api";
+import { computeBalances } from "@/lib/balances";
+import { rememberGroup } from "@/lib/last-group";
+import { formatAmount } from "@/lib/money";
+import { cn } from "@/lib/utils";
+import { AddDebtDialog } from "./add-debt-dialog";
+import { DebtList } from "./debt-list";
+import { GroupMenu } from "./group-menu";
+import { InviteDialog, InviteLink } from "./invite";
+import type { Debt, Group } from "./types";
+
+export function GroupView({ groupId }: { groupId: string }) {
+  const { isAuthenticated } = useConvexAuth();
+  const group = useQuery(api.groups.get, { groupId });
+  const debts = useQuery(
+    api.debts.listForGroup,
+    group ? { groupId: group._id } : "skip",
+  );
+
+  const groupName = group?.name;
+  useEffect(() => {
+    if (group) {
+      rememberGroup(group._id);
+    }
+  }, [group]);
+  useEffect(() => {
+    if (groupName) {
+      document.title = `${groupName} — qaryz`;
+    }
+  }, [groupName]);
+
+  if (!isAuthenticated) {
+    return <GroupSkeleton />;
+  }
+  if (group === null || debts === null) {
+    return <GroupNotFound />;
+  }
+  if (group === undefined || debts === undefined) {
+    return <GroupSkeleton />;
+  }
+  return <GroupLoaded group={group} debts={debts} />;
+}
+
+function GroupLoaded({ group, debts }: { group: Group; debts: Debt[] }) {
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addFor, setAddFor] = useState<string | null>(null);
+
+  const viewerId = group.viewerId;
+  const others = group.members.filter((member) => member.userId !== viewerId);
+  const alone = others.length === 0;
+  const balances = computeBalances(viewerId, debts);
+
+  const waitingOnYou = debts.filter(
+    (debt) =>
+      (debt.status === "pending" && debt.borrowerId === viewerId) ||
+      (debt.status === "active" &&
+        debt.lenderId === viewerId &&
+        debt.repaymentClaimedAt !== undefined),
+  );
+  const open = debts.filter(
+    (debt) =>
+      (debt.status === "pending" || debt.status === "active") &&
+      !waitingOnYou.includes(debt),
+  );
+  const history = debts.filter(
+    (debt) => debt.status === "settled" || debt.status === "declined",
+  );
+  const awaitingApproval = debts
+    .filter((debt) => debt.status === "pending" && debt.lenderId === viewerId)
+    .reduce((sum, debt) => sum + debt.amount, 0);
+
+  function openAdd(borrowerId: string | null) {
+    setAddFor(borrowerId);
+    setAddOpen(true);
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-2">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight break-words sm:text-3xl">
+            {group.name}
+          </h1>
+          <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <AvatarGroup>
+              {group.members.slice(0, 5).map((member) => (
+                <MemberAvatar
+                  key={member.userId}
+                  name={member.name}
+                  image={member.image}
+                  size="sm"
+                />
+              ))}
+              {group.members.length > 5 ? (
+                <AvatarGroupCount>+{group.members.length - 5}</AvatarGroupCount>
+              ) : null}
+            </AvatarGroup>
+            {group.members.length === 1
+              ? "Just you so far"
+              : `${group.members.length} people`}
+          </div>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <Button variant="outline" onClick={() => setInviteOpen(true)}>
+            <UserPlusIcon data-icon="inline-start" />
+            Invite
+          </Button>
+          <GroupMenu group={group} onInvite={() => setInviteOpen(true)} />
+        </div>
+      </div>
+
+      {alone ? (
+        <section className="flex flex-col gap-4 rounded-2xl border border-dashed bg-card/60 p-5 sm:p-6">
+          <div className="flex flex-col gap-1">
+            <h2 className="font-heading text-base font-semibold">
+              Invite your friends
+            </h2>
+            <p className="text-sm text-pretty text-muted-foreground">
+              Send this link to your group chat. Anyone who opens it can join{" "}
+              {group.name}.
+            </p>
+          </div>
+          <InviteLink group={group} />
+        </section>
+      ) : null}
+
+      <section
+        aria-label="Your balance"
+        className="flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-xs sm:p-6"
+      >
+        <div className="flex flex-col gap-1">
+          <p className="text-sm text-muted-foreground">
+            {balances.net > 0
+              ? "Overall, you're owed"
+              : balances.net < 0
+                ? "Overall, you owe"
+                : "You're all square"}
+          </p>
+          <p
+            className={cn(
+              "font-display text-5xl font-semibold sm:text-6xl",
+              balances.net > 0 && "text-owed",
+              balances.net < 0 && "text-owe",
+            )}
+          >
+            {formatAmount(balances.net)}
+          </p>
+        </div>
+        {balances.owedToYou > 0 && balances.youOwe > 0 ? (
+          <dl className="flex gap-8 text-sm">
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-muted-foreground">Owed to you</dt>
+              <dd className="font-display font-medium text-owed">
+                {formatAmount(balances.owedToYou)}
+              </dd>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <dt className="text-muted-foreground">You owe</dt>
+              <dd className="font-display font-medium text-owe">
+                {formatAmount(balances.youOwe)}
+              </dd>
+            </div>
+          </dl>
+        ) : null}
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+          <Button
+            size="lg"
+            className="h-11 px-5 text-[0.95rem]"
+            disabled={alone}
+            onClick={() => openAdd(null)}
+          >
+            <PlusIcon data-icon="inline-start" />
+            Add
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            {alone
+              ? "You can add a qaryz once someone joins."
+              : awaitingApproval > 0
+                ? `${formatAmount(awaitingApproval)} waiting for approval`
+                : "Someone owes you? Add it and they approve."}
+          </p>
+        </div>
+      </section>
+
+
+      {waitingOnYou.length ? (
+        <section className="flex flex-col gap-1">
+          <SectionHeading>Waiting on you</SectionHeading>
+          <DebtList group={group} debts={waitingOnYou} />
+        </section>
+      ) : null}
+
+      {!alone ? (
+        <section className="flex flex-col gap-1">
+          <SectionHeading>People</SectionHeading>
+          <ul className="flex flex-col divide-y">
+            {others.map((member) => {
+              const amount = balances.byPerson.get(member.userId) ?? 0;
+              return (
+                <li key={member.userId} className="flex items-center gap-3 py-3">
+                  <MemberAvatar name={member.name} image={member.image} />
+                  <p className="min-w-0 flex-1 truncate font-medium">{member.name}</p>
+                  <p
+                    className={cn(
+                      "shrink-0 text-sm",
+                      amount > 0 && "text-owed",
+                      amount < 0 && "text-owe",
+                      amount === 0 && "text-muted-foreground",
+                    )}
+                  >
+                    {amount > 0 ? "owes you " : amount < 0 ? "you owe " : "all square"}
+                    {amount !== 0 ? (
+                      <span className="font-display font-medium">
+                        {formatAmount(amount)}
+                      </span>
+                    ) : null}
+                  </p>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={`Add a qaryz for ${member.name}`}
+                    onClick={() => openAdd(member.userId)}
+                  >
+                    <PlusIcon />
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {!alone || debts.length ? (
+        <section className="flex flex-col gap-3">
+          <SectionHeading>Activity</SectionHeading>
+          <Tabs defaultValue="open">
+            <TabsList>
+              <TabsTrigger value="open">
+                Open <Count>{open.length}</Count>
+              </TabsTrigger>
+              <TabsTrigger value="history">
+                History <Count>{history.length}</Count>
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="open">
+              {open.length ? (
+                <DebtList group={group} debts={open} />
+              ) : (
+                <ActivityEmpty
+                  title="No open qaryz"
+                  description="When someone owes you, add it here. It stays open until it's paid back."
+                />
+              )}
+            </TabsContent>
+            <TabsContent value="history">
+              {history.length ? (
+                <DebtList group={group} debts={history} />
+              ) : (
+                <ActivityEmpty
+                  title="Nothing paid back yet"
+                  description="Paid-back and declined qaryz end up here."
+                />
+              )}
+            </TabsContent>
+          </Tabs>
+        </section>
+      ) : null}
+
+      <InviteDialog group={group} open={inviteOpen} onOpenChange={setInviteOpen} />
+      <AddDebtDialog
+        group={group}
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        initialBorrowerId={addFor}
+      />
+    </div>
+  );
+}
+
+function Count({ children }: { children: React.ReactNode }) {
+  return <span className="text-muted-foreground tabular-nums">{children}</span>;
+}
+
+function SectionHeading({ children }: { children: React.ReactNode }) {
+  return <h2 className="text-sm font-semibold text-muted-foreground">{children}</h2>;
+}
+
+function ActivityEmpty({
+  title,
+  description,
+}: {
+  title: string;
+  description: string;
+}) {
+  return (
+    <Empty className="border py-10">
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+  );
+}
+
+function GroupNotFound() {
+  return (
+    <Empty className="flex-1">
+      <EmptyHeader>
+        <EmptyTitle>This group isn&apos;t available</EmptyTitle>
+        <EmptyDescription>
+          It may have been deleted, or you&apos;re not in it. Ask a friend in the
+          group for an invite link.
+        </EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <Button nativeButton={false} render={<Link href="/app" />}>
+          Go to your groups
+        </Button>
+      </EmptyContent>
+    </Empty>
+  );
+}
+
+export function GroupSkeleton() {
+  return (
+    <div className="flex flex-col gap-8" aria-busy="true">
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-5 w-32" />
+      </div>
+      <Skeleton className="h-52 rounded-2xl" />
+      <div className="flex flex-col gap-3">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-12" />
+        <Skeleton className="h-12" />
+      </div>
+    </div>
+  );
+}

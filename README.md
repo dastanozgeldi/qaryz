@@ -19,21 +19,11 @@ There's no currency handling on purpose: amounts are plain numbers in whatever t
 
 ## Running it locally
 
-The Convex project (`qaryz` on the `dastan-ozgeldi` team) and its dev deployment are already set up; `.env.local` points at it. `BETTER_AUTH_SECRET` and `SITE_URL` are set on the dev deployment.
+The Convex project (`qaryz` on the `dastan-ozgeldi` team) and its dev deployment are already set up, and `.env.local` points at it. Auth settings live on the Convex deployment, not in `.env.local`, because the auth server runs inside Convex. The dev deployment has `BETTER_AUTH_SECRET`, `SITE_URL=http://localhost:3000`, and the dev Google OAuth client's `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`.
 
-**One thing is missing: Google OAuth credentials.**
+Google sign-in uses two OAuth clients in the GCP project `qaryz-app`: a dev one allowing `http://localhost:3000/api/auth/callback/google`, and a prod one allowing `https://qaryz.com/api/auth/callback/google`.
 
-1. In [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials), create an **OAuth client ID** of type *Web application*.
-   - Authorized JavaScript origins: `http://localhost:3000`, `https://qaryz.com`
-   - Authorized redirect URIs: `http://localhost:3000/api/auth/callback/google`, `https://qaryz.com/api/auth/callback/google`
-2. Put the credentials on the Convex deployment (not in `.env.local`; the auth server runs inside Convex):
-
-   ```bash
-   bunx convex env set GOOGLE_CLIENT_ID <client-id>
-   bunx convex env set GOOGLE_CLIENT_SECRET <client-secret>
-   ```
-
-Then run Convex and Next side by side:
+Run Convex and Next side by side:
 
 ```bash
 bunx convex dev   # pushes convex/ and watches for changes
@@ -73,24 +63,24 @@ Amounts are stored in hundredths (`4 500` → `450000`) so sums never drift. Eve
 
 ## Deploying
 
-1. **Convex production:** set the same variables on the prod deployment:
+Production runs on Vercel (project `qaryz`) against the Convex prod deployment `different-firefly-115`. Every push to `main` deploys; other branches don't (`git.deploymentEnabled` in `vercel.json`), since sign-in can't work on preview URLs anyway.
 
-   ```bash
-   bunx convex env set --prod BETTER_AUTH_SECRET "$(openssl rand -base64 32)"
-   bunx convex env set --prod SITE_URL https://qaryz.com
-   bunx convex env set --prod GOOGLE_CLIENT_ID <client-id>
-   bunx convex env set --prod GOOGLE_CLIENT_SECRET <client-secret>
-   ```
+`vercel.json` sets the build command to `npx convex deploy --cmd 'bun run build'`, which pushes `convex/` to prod and then builds Next.js with `NEXT_PUBLIC_CONVEX_URL` filled in. It also redirects `www.qaryz.com` to `qaryz.com`.
 
-2. **Vercel:** import the repo, and in project settings:
-   - Build command: `bunx convex deploy --cmd 'bun run build'`
-   - Environment variables:
-     - `CONVEX_DEPLOY_KEY`: a production deploy key from the Convex dashboard
-     - `NEXT_PUBLIC_CONVEX_SITE_URL`: `https://<prod-deployment>.convex.site`
-     - `NEXT_PUBLIC_SITE_URL`: `https://qaryz.com`
+What's configured outside the repo:
 
-     (`NEXT_PUBLIC_CONVEX_URL` is filled in by `convex deploy`.)
-   - Add `qaryz.com` as the domain.
+- **Convex prod env:** `BETTER_AUTH_SECRET`, `SITE_URL=https://qaryz.com`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (the prod OAuth client)
+- **Vercel production env:** `CONVEX_DEPLOY_KEY` (prod deploy key named `vercel-production`), `NEXT_PUBLIC_CONVEX_SITE_URL=https://different-firefly-115.convex.site`, `NEXT_PUBLIC_SITE_URL=https://qaryz.com`
+- **DNS (Cloudflare):** `A qaryz.com 76.76.21.21` and `A www.qaryz.com 76.76.21.21`, both DNS only (grey cloud), so Vercel can issue certificates
+
+To rotate the deploy key:
+
+```bash
+bunx convex deployment token delete vercel-production --prod
+bunx convex deployment token create vercel-production --prod > key.txt
+vercel env rm CONVEX_DEPLOY_KEY production --yes
+vercel env add CONVEX_DEPLOY_KEY production --sensitive < key.txt && rm key.txt
+```
 
 ## Not in the MVP (yet)
 

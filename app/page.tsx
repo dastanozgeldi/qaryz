@@ -64,7 +64,7 @@ export default function Home() {
           <Step
             number={3}
             title="They approve it"
-            body="It only counts once they say yes. When they pay you back, mark it paid back and it's crossed out."
+            body="It only counts once they say yes. They can pay you back all at once or bit by bit, and it's crossed out once it's paid off."
           />
         </ol>
       </section>
@@ -100,6 +100,9 @@ type ExampleRow = {
   amount: string;
   tone: "owed" | "owe";
   closed?: boolean;
+  // For a partly paid back qaryz: the original amount, and the payment.
+  of?: string;
+  payment?: string;
 };
 
 const exampleRows: ExampleRow[] = [
@@ -107,9 +110,11 @@ const exampleRows: ExampleRow[] = [
     name: "Aibek Serikov",
     title: "Aibek owes you",
     note: "Taxi from the airport",
-    status: "Approved yesterday",
+    status: "Approved last week",
     amount: "3 000",
     tone: "owed",
+    of: "4 500",
+    payment: "1 500 paid back, yesterday",
   },
   {
     name: "Dana Mukanova",
@@ -131,7 +136,7 @@ const exampleRows: ExampleRow[] = [
     name: "Miras Bekov",
     title: "Miras owes you",
     note: "Groceries for the trip",
-    status: "Paid back 3 Oct",
+    status: "Paid off 3 Oct",
     amount: "2 000",
     tone: "owed",
     closed: true,
@@ -157,19 +162,33 @@ function ExampleGroup() {
               <MemberAvatar name={row.name} className="mt-0.5" />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                 <div className="flex items-baseline justify-between gap-3">
-                  <p className="truncate text-sm font-medium">{row.title}</p>
-                  <span
-                    className={cn(
-                      "font-display text-sm font-medium",
-                      row.tone === "owed" ? "text-owed" : "text-owe",
-                      row.closed && "line-through decoration-[1.5px]",
-                    )}
-                  >
-                    {row.amount}
-                  </span>
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <p className="truncate text-sm font-medium">{row.title}</p>
+                    <p className="text-sm text-foreground/80">{row.note}</p>
+                  </div>
+                  <div className="flex shrink-0 flex-col items-end">
+                    <span
+                      className={cn(
+                        "font-display text-sm font-medium",
+                        row.tone === "owed" ? "text-owed" : "text-owe",
+                        row.closed && "line-through decoration-[1.5px]",
+                      )}
+                    >
+                      {row.amount}
+                    </span>
+                    {row.of ? (
+                      <span className="text-xs text-muted-foreground">
+                        left of {row.of}
+                      </span>
+                    ) : null}
+                  </div>
                 </div>
-                <p className="text-sm text-foreground/80">{row.note}</p>
                 <p className="text-xs text-muted-foreground">{row.status}</p>
+                {row.payment ? (
+                  <p className="mt-1 border-l-2 pl-3 text-xs text-muted-foreground">
+                    {row.payment}
+                  </p>
+                ) : null}
               </div>
             </li>
           ))}

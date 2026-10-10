@@ -92,8 +92,8 @@ export default function PrivacyPage() {
             <li>
               <strong className="font-medium">What you do in qaryz:</strong> the
               groups you create or join, each qaryz you add or are added to
-              (amount, note, whether it was approved, declined or paid back), and
-              when each of those happened.
+              (amount, note, whether it was approved or declined), each payment
+              made towards paying it back, and when each of those happened.
             </li>
             <li>
               <strong className="font-medium">Sign-in sessions:</strong> the IP
@@ -115,8 +115,9 @@ export default function PrivacyPage() {
             <li>
               <strong className="font-medium">People in your groups</strong> see
               your name and photo, and every qaryz in the group with its amount,
-              note, status and dates. A declined request is visible only to the
-              two people involved. Other members don’t see your email address.
+              note, status, payments and dates. A declined request is visible
+              only to the two people involved. Other members don’t see your
+              email address.
             </li>
             <li>
               <strong className="font-medium">

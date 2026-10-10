@@ -34,10 +34,12 @@ bun dev           # http://localhost:3000
 
 ```
 convex/
-  schema.ts       groups, members, debts (a "qaryz" is a row in debts)
+  schema.ts       groups, members, debts (a "qaryz" is a row in debts), repayments
   auth.ts         Better Auth config (Google), keeps member names/avatars in sync
   groups.ts       create, join by invite code, preview, rename, reset link, leave
-  debts.ts        add, approve/decline, cancel, repayment claim/confirm, inbox
+  debts.ts        add, approve/decline, cancel, list with payments, inbox
+  repayments.ts   pay back in full or in parts; borrower's payments need confirming
+  amounts.ts      remaining(), shared with the client
   access.ts       signed-in and membership checks shared by every function
 app/
   page.tsx                 landing
@@ -56,9 +58,15 @@ A qaryz moves through these statuses:
 | Status     | Meaning                                    | Who can act                                                 |
 | ---------- | ------------------------------------------ | ----------------------------------------------------------- |
 | `pending`  | Lender added it, waiting on the borrower   | Borrower: approve or decline. Lender: cancel (deletes it).  |
-| `active`   | Approved; counts towards balances          | Borrower: "I paid this back". Lender: confirm, "not yet", or mark paid back. |
+| `active`   | Approved; what's left counts towards balances | Either side records a payment (see below).               |
 | `declined` | Borrower said no                           | Only the two people involved can see it.                    |
-| `settled`  | Paid back, confirmed by the lender         | Nothing; it's history.                                      |
+| `settled`  | Confirmed payments add up to the amount    | Nothing; it's history.                                      |
+
+Paying back can happen in parts. Each payment is a row in `repayments`, and the qaryz keeps a running `repaid` total:
+
+- **Lender records it:** confirmed right away, since it only lowers what they're owed.
+- **Borrower records it:** `pending` until the lender confirms it or says "not yet" (`rejected`). A borrower can have one pending payment per qaryz, and the lender can't record past it, so the same money can't count twice.
+- When `repaid` reaches the amount, the qaryz becomes `settled`.
 
 Amounts are stored in hundredths (`4 500` → `450000`) so sums never drift. Everyone in a group can see its qaryz. Every Convex function checks that the caller is signed in and in the group.
 

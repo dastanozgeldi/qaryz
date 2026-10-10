@@ -34,10 +34,11 @@ bun dev           # http://localhost:3000
 
 ```
 convex/
-  schema.ts       groups, members, debts (a "qaryz" is a row in debts), repayments
+  schema.ts       groups, members, debts (a "qaryz" is a row in debts), repayments, settlements, bills
   auth.ts         Better Auth config (Google), keeps member names/avatars in sync
   groups.ts       create, join by invite code, preview, rename, reset link, leave
-  debts.ts        add, approve/decline, cancel, list with payments, inbox
+  debts.ts        add, approve/decline, cancel, list with payments and bills, inbox
+  bills.ts        split a bill: one qaryz per person's share
   repayments.ts   pay back in full or in parts; borrower's payments need confirming
   settlements.ts  settle up everything between two people in one go
   ledger.ts       shared server helpers: open qaryz between two people, oldest-first allocation
@@ -69,6 +70,8 @@ Paying back can happen in parts. Each payment is a row in `repayments`, and the 
 - **Lender records it:** confirmed right away, since it only lowers what they're owed.
 - **Borrower records it:** `pending` until the lender confirms it or says "not yet" (`rejected`). A borrower can have one pending payment per qaryz, and the lender can't record past it, so the same money can't count twice.
 - When `repaid` reaches the amount, the qaryz becomes `settled`.
+
+**Splitting a bill** (`bills`) is for when one person paid for several. Each other person's share becomes an ordinary qaryz linked by `debts.billId`, which they approve on their own; the payer's share is only recorded on the bill. An equal split of a whole total uses whole units, with any leftover going to the payer. Because shares are ordinary qaryz, balances, paybacks and settling up need nothing special. The activity list folds a bill's shares into one entry; it's open while any share is, and cancelling the last pending share deletes the bill.
 
 **Settling up** (`settlements`) closes out everything between two people in a group in one go. What they owe each other cancels out in full (`offset`), and whoever owes more pays the rest or part of it (`cash`). It's spread across their open qaryz oldest first, as repayments marked `kind: "offset"` or regular payments. Same trust rule: when the payer records it with cash in it, the receiver confirms or says "not yet"; when the receiver records it, or nothing but cancelling out happens, it applies at once. While anything between the two is waiting for an answer, neither paybacks nor settle-ups can be recorded.
 

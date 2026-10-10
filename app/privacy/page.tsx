@@ -92,9 +92,10 @@ export default function PrivacyPage() {
             <li>
               <strong className="font-medium">What you do in qaryz:</strong> the
               groups you create or join, each qaryz you add or are added to
-              (amount, note, whether it was approved or declined), each payment
-              made towards paying it back, each time you settle up with
-              someone, and when each of those happened.
+              (amount, note, whether it was approved or declined), bills you
+              split and who was in them, each payment made towards paying it
+              back, each time you settle up with someone, and when each of
+              those happened.
             </li>
             <li>
               <strong className="font-medium">Sign-in sessions:</strong> the IP

@@ -59,7 +59,7 @@ export default function Home() {
           <Step
             number={2}
             title="Add what you're owed"
-            body="Pick the friend, type the amount, and add a note so nobody has to remember what it was for."
+            body="Pick the friend and the amount, or split a bill between everyone who was there. Add a note so nobody has to remember what it was for."
           />
           <Step
             number={3}

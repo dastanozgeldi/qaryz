@@ -42,6 +42,7 @@ convex/
 app/
   page.tsx                 landing
   sign-in/                 Google sign-in, returns to ?next=
+  privacy/                 privacy policy (keep it in sync with what convex/ stores)
   join/[code]/             invite page (works signed out, metadata for link previews)
   (app)/app/               sends you to your last group, or onboarding
   (app)/new/               create or join another group

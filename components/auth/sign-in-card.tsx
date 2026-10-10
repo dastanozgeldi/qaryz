@@ -1,6 +1,7 @@
 "use client";
 
 import { useConvexAuth } from "convex/react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { GoogleButton } from "@/components/google-button";
@@ -23,7 +24,10 @@ export function SignInCard({ next }: { next: string }) {
         </h1>
         <p className="text-sm text-pretty text-muted-foreground">
           Use your Google account. Your friends see your name and photo in the
-          groups you join.
+          groups you join.{" "}
+          <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">
+            How qaryz handles your data
+          </Link>
         </p>
       </div>
       <GoogleButton returnTo={next} />

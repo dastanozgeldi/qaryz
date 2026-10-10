@@ -132,9 +132,17 @@ export function JoinCard({ code, autoJoin }: { code: string; autoJoin: boolean }
           ) : null}
         </div>
       ) : (
-        <GoogleButton returnTo={`/join/${code}?go=1`}>
-          Continue with Google to join
-        </GoogleButton>
+        <div className="flex flex-col gap-3">
+          <GoogleButton returnTo={`/join/${code}?go=1`}>
+            Continue with Google to join
+          </GoogleButton>
+          <p className="text-xs text-muted-foreground">
+            Your name and photo will be visible to the group.{" "}
+            <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">
+              How qaryz handles your data
+            </Link>
+          </p>
+        </div>
       )}
     </div>
   );

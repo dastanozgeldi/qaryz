@@ -52,6 +52,11 @@ export const createAuth = (ctx: GenericCtx<DataModel>) =>
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
     },
+    // qaryz never calls Google APIs, but Better Auth stores the tokens from
+    // sign-in anyway, so keep them encrypted (the privacy page says so).
+    account: {
+      encryptOAuthTokens: true,
+    },
     plugins: [convex({ authConfig })],
   });
 

@@ -79,7 +79,7 @@ export function PeopleList({
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Add a qaryz for ${member.name}`}
+              aria-label={`Add a qaryz with ${member.name}`}
               onClick={() => onAdd(member.userId)}
             >
               <PlusIcon />

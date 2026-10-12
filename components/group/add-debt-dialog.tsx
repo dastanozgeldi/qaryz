@@ -40,19 +40,20 @@ import { splitEqually } from "@/lib/split";
 import { AmountInput } from "./amount-input";
 import type { Group } from "./types";
 
-export type AddMode = "one" | "split";
+export type AddMode = Direction | "split";
+type Direction = "theyOwe" | "iOwe";
 
 export function AddDebtDialog({
   group,
   open,
   onOpenChange,
-  initialBorrowerId,
+  initialPersonId,
   initialMode,
 }: {
   group: Group;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  initialBorrowerId: string | null;
+  initialPersonId: string | null;
   initialMode: AddMode;
 }) {
   return (
@@ -61,7 +62,7 @@ export function AddDebtDialog({
         {/* Mounted only while open, so every open starts with a fresh form. */}
         <AddDebtTabs
           group={group}
-          initialBorrowerId={initialBorrowerId}
+          initialPersonId={initialPersonId}
           initialMode={initialMode}
           onDone={() => onOpenChange(false)}
         />
@@ -70,14 +71,21 @@ export function AddDebtDialog({
   );
 }
 
+const descriptions: Record<AddMode, string> = {
+  theyOwe: "They get a request to approve. It counts towards your balance once they do.",
+  iOwe: "It counts right away. They don't need to approve it, since you're the one who owes.",
+  split:
+    "You paid for everyone. Each person gets a request for their share, and it counts once they approve it.",
+};
+
 function AddDebtTabs({
   group,
-  initialBorrowerId,
+  initialPersonId,
   initialMode,
   onDone,
 }: {
   group: Group;
-  initialBorrowerId: string | null;
+  initialPersonId: string | null;
   initialMode: AddMode;
   onDone: () => void;
 }) {
@@ -87,22 +95,27 @@ function AddDebtTabs({
     <>
       <DialogHeader>
         <DialogTitle>{mode === "split" ? "Split a bill" : "Add a qaryz"}</DialogTitle>
-        <DialogDescription>
-          {mode === "split"
-            ? "You paid for everyone. Each person gets a request for their share, and it counts once they approve it."
-            : "They get a request to approve. It counts towards your balance once they do."}
-        </DialogDescription>
+        <DialogDescription>{descriptions[mode]}</DialogDescription>
       </DialogHeader>
       <Tabs value={mode} onValueChange={(value) => setMode(value as AddMode)}>
         <TabsList className="w-full">
-          <TabsTrigger value="one">One person</TabsTrigger>
+          <TabsTrigger value="theyOwe">They owe me</TabsTrigger>
+          <TabsTrigger value="iOwe">I owe</TabsTrigger>
           <TabsTrigger value="split">Split a bill</TabsTrigger>
         </TabsList>
-        <TabsContent value="one" className="pt-3">
-          <AddDebtForm group={group} initialBorrowerId={initialBorrowerId} onDone={onDone} />
-        </TabsContent>
-        <TabsContent value="split" className="pt-3">
-          <SplitForm group={group} onDone={onDone} />
+        {/* One panel whose value follows the tab, so switching between the
+            two directions keeps the same form and what's typed into it. */}
+        <TabsContent value={mode} className="pt-3">
+          {mode === "split" ? (
+            <SplitForm group={group} onDone={onDone} />
+          ) : (
+            <AddDebtForm
+              group={group}
+              direction={mode}
+              initialPersonId={initialPersonId}
+              onDone={onDone}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </>
@@ -111,21 +124,26 @@ function AddDebtTabs({
 
 function AddDebtForm({
   group,
-  initialBorrowerId,
+  direction,
+  initialPersonId,
   onDone,
 }: {
   group: Group;
-  initialBorrowerId: string | null;
+  direction: Direction;
+  initialPersonId: string | null;
   onDone: () => void;
 }) {
   const createDebt = useMutation(api.debts.create);
+  const oweDebt = useMutation(api.debts.owe);
   const currency = useCurrency();
   const money = useMoney();
   const others = group.members.filter(
     (member) => member.userId !== group.viewerId,
   );
-  const [borrowerId, setBorrowerId] = useState<string | null>(
-    initialBorrowerId ?? (others.length === 1 ? others[0].userId : null),
+  const iOwe = direction === "iOwe";
+  // The other person: who owes you, or who you owe.
+  const [personId, setPersonId] = useState<string | null>(
+    initialPersonId ?? (others.length === 1 ? others[0].userId : null),
   );
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
@@ -134,12 +152,13 @@ function AddDebtForm({
   const [pending, setPending] = useState(false);
 
   const parsed = parseAmount(amount);
-  const borrower = others.find((member) => member.userId === borrowerId);
+  const person = others.find((member) => member.userId === personId);
+  const question = iOwe ? "Who do you owe?" : "Who owes you?";
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!borrower) {
-      setFormError("Choose who owes you.");
+    if (!person) {
+      setFormError(`Choose ${iOwe ? "who you owe" : "who owes you"}.`);
       return;
     }
     if (parsed === null) {
@@ -149,17 +168,21 @@ function AddDebtForm({
     setPending(true);
     setFormError(null);
     try {
-      await createDebt({
-        groupId: group._id,
-        borrowerId: borrower.userId,
-        amount: parsed,
-        note: note.trim() || undefined,
-      });
-      toast.add({
-        title: `Request sent to ${firstName(borrower.name)}`,
-        description: `${money(parsed)} counts once they approve it.`,
-        type: "success",
-      });
+      const details = { groupId: group._id, amount: parsed, note: note.trim() || undefined };
+      if (iOwe) {
+        await oweDebt({ ...details, lenderId: person.userId });
+        toast.add({
+          title: `Added: you owe ${firstName(person.name)} ${money(parsed)}`,
+          type: "success",
+        });
+      } else {
+        await createDebt({ ...details, borrowerId: person.userId });
+        toast.add({
+          title: `Request sent to ${firstName(person.name)}`,
+          description: `${money(parsed)} counts once they approve it.`,
+          type: "success",
+        });
+      }
       onDone();
     } catch (error) {
       setFormError(errorMessage(error));
@@ -171,17 +194,17 @@ function AddDebtForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <FieldGroup className="gap-5">
         <FieldSet>
-          <FieldLegend variant="label">Who owes you?</FieldLegend>
+          <FieldLegend variant="label">{question}</FieldLegend>
           <RadioGroup
-            value={borrowerId}
+            value={personId}
             onValueChange={(value) => {
-              setBorrowerId(value as string);
+              setPersonId(value as string);
               setFormError(null);
             }}
             className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto p-0.5"
           >
             {others.map((member) => (
-              <FieldLabel key={member.userId} htmlFor={`borrower-${member.userId}`}>
+              <FieldLabel key={member.userId} htmlFor={`person-${member.userId}`}>
                 <Field orientation="horizontal" className="gap-2.5">
                   <MemberAvatar name={member.name} image={member.image} size="sm" />
                   <FieldTitle className="min-w-0 flex-1">
@@ -189,7 +212,7 @@ function AddDebtForm({
                   </FieldTitle>
                   <RadioGroupItem
                     value={member.userId}
-                    id={`borrower-${member.userId}`}
+                    id={`person-${member.userId}`}
                     aria-label={member.name}
                   />
                 </Field>
@@ -246,9 +269,9 @@ function AddDebtForm({
 
       <DialogFooter>
         <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <Button type="submit" disabled={pending || !borrower || !amount.trim()}>
+        <Button type="submit" disabled={pending || !person || !amount.trim()}>
           {pending ? <Spinner data-icon="inline-start" /> : null}
-          Send request
+          {iOwe ? "Add it" : "Send request"}
         </Button>
       </DialogFooter>
     </form>

@@ -66,6 +66,7 @@ export const create = mutation({
         amount: share.amount,
         note,
         status: "pending",
+        recordedBy: "lender",
         billId,
       });
     }

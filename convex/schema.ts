@@ -4,7 +4,7 @@ import { v } from "convex/values";
 export const debtStatus = v.union(
   // Created by the lender, waiting for the borrower to approve.
   v.literal("pending"),
-  // Approved by the borrower. Counts towards balances.
+  // Approved by the borrower, or added by them. Counts towards balances.
   v.literal("active"),
   // Rejected by the borrower.
   v.literal("declined"),
@@ -56,6 +56,10 @@ export default defineSchema({
     amount: v.number(),
     note: v.optional(v.string()),
     status: debtStatus,
+    // Who added it. A lender's qaryz waits for the borrower to approve it; a
+    // borrower's counts right away. Missing means the lender: borrowers
+    // couldn't add their own at first.
+    recordedBy: v.optional(v.union(v.literal("lender"), v.literal("borrower"))),
     respondedAt: v.optional(v.number()),
     // Sum of confirmed repayments, in hundredths. Missing means nothing has
     // been paid back yet; read it through `remaining()` in amounts.ts.

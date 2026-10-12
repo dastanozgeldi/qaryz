@@ -156,6 +156,24 @@ export const inbox = query({
   },
 });
 
+/** The signed-in user, after checking they and `otherId` are both in the group. */
+async function requirePair(
+  ctx: MutationCtx,
+  groupId: Id<"groups">,
+  otherId: string,
+) {
+  const userId = await requireUserId(ctx);
+  await requireMembership(ctx, groupId, userId);
+  if (otherId === userId) {
+    throw new ConvexError("You can't owe yourself.");
+  }
+  if (!(await getMembership(ctx, groupId, otherId))) {
+    throw new ConvexError("That person isn't in this group.");
+  }
+  return userId;
+}
+
+/** Lender asks `borrowerId` to approve that they owe them. */
 export const create = mutation({
   args: {
     groupId: v.id("groups"),
@@ -164,14 +182,7 @@ export const create = mutation({
     note: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
-    const userId = await requireUserId(ctx);
-    await requireMembership(ctx, args.groupId, userId);
-    if (args.borrowerId === userId) {
-      throw new ConvexError("You can't owe yourself.");
-    }
-    if (!(await getMembership(ctx, args.groupId, args.borrowerId))) {
-      throw new ConvexError("That person isn't in this group.");
-    }
+    const userId = await requirePair(ctx, args.groupId, args.borrowerId);
     checkAmount(args.amount);
     return await ctx.db.insert("debts", {
       groupId: args.groupId,
@@ -180,6 +191,33 @@ export const create = mutation({
       amount: args.amount,
       note: cleanNote(args.note),
       status: "pending",
+      recordedBy: "lender",
+    });
+  },
+});
+
+/**
+ * Borrower adds that they owe `lenderId`. It counts right away: saying you
+ * owe someone only works against you, so there's nothing for them to approve.
+ */
+export const owe = mutation({
+  args: {
+    groupId: v.id("groups"),
+    lenderId: v.string(),
+    amount: v.number(),
+    note: v.optional(v.string()),
+  },
+  handler: async (ctx, args) => {
+    const userId = await requirePair(ctx, args.groupId, args.lenderId);
+    checkAmount(args.amount);
+    return await ctx.db.insert("debts", {
+      groupId: args.groupId,
+      lenderId: args.lenderId,
+      borrowerId: userId,
+      amount: args.amount,
+      note: cleanNote(args.note),
+      status: "active",
+      recordedBy: "borrower",
     });
   },
 });

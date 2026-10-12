@@ -224,6 +224,7 @@ function DebtRow({
     (repayment) => repayment.status === "confirmed",
   );
   const offsets = confirmed.filter((repayment) => repayment.kind === "offset");
+  const addedByBorrower = debt.recordedBy === "borrower";
 
   // Show the other person's face; for other people's qaryz, the borrower's.
   const face = membersById.get(iOwe ? debt.lenderId : debt.borrowerId);
@@ -238,7 +239,9 @@ function DebtRow({
   if (debt.status === "pending") {
     status = `${iOwe ? "Waiting for your approval" : `Waiting for ${borrower} to approve`}, ${timeAgo(debt._creationTime)}`;
   } else if (debt.status === "active") {
-    status = `Approved ${timeAgo(debt.respondedAt ?? debt._creationTime)}`;
+    status = addedByBorrower
+      ? `Added by ${iOwe ? "you" : borrower}, ${timeAgo(debt._creationTime)}`
+      : `Approved ${timeAgo(debt.respondedAt ?? debt._creationTime)}`;
   } else if (debt.status === "settled") {
     const when = timeAgo(debt.settledAt ?? debt._creationTime);
     if (confirmed.length > 0 && offsets.length === confirmed.length) {

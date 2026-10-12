@@ -82,7 +82,7 @@ function GroupLoaded({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [addFor, setAddFor] = useState<string | null>(null);
-  const [addMode, setAddMode] = useState<AddMode>("one");
+  const [addMode, setAddMode] = useState<AddMode>("theyOwe");
   const [settleWith, setSettleWith] = useState<string | null>(null);
   const money = useMoney();
 
@@ -121,8 +121,8 @@ function GroupLoaded({
     .filter((debt) => debt.status === "pending" && debt.lenderId === viewerId)
     .reduce((sum, debt) => sum + debt.amount, 0);
 
-  function openAdd(borrowerId: string | null, mode: AddMode = "one") {
-    setAddFor(borrowerId);
+  function openAdd(personId: string | null, mode: AddMode = "theyOwe") {
+    setAddFor(personId);
     setAddMode(mode);
     setAddOpen(true);
   }
@@ -246,7 +246,7 @@ function GroupLoaded({
               ? "You can add a qaryz or split a bill once someone joins."
               : awaitingApproval > 0
                 ? `${money(awaitingApproval)} waiting for approval`
-                : "Someone owes you? Add it and they approve."}
+                : "Add what someone owes you, or what you owe them."}
           </p>
         </div>
       </section>
@@ -294,7 +294,7 @@ function GroupLoaded({
               ) : (
                 <ActivityEmpty
                   title="No open qaryz"
-                  description="When someone owes you, add it here. It stays open until it's paid back."
+                  description="When someone owes you, or you owe them, add it here. It stays open until it's paid back."
                 />
               )}
             </TabsContent>
@@ -317,7 +317,7 @@ function GroupLoaded({
         group={group}
         open={addOpen}
         onOpenChange={setAddOpen}
-        initialBorrowerId={addFor}
+        initialPersonId={addFor}
         initialMode={addMode}
       />
       <SettleUpDialog

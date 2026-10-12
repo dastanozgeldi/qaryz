@@ -4,11 +4,13 @@ import { mutation, query, type MutationCtx } from "./_generated/server";
 import {
   getMembership,
   getUserId,
+  requireAdmin,
   requireMembership,
   requireUserId,
 } from "./access";
 import { remaining } from "./amounts";
 import { authComponent } from "./auth";
+import { findCurrency } from "./currencies";
 
 const INVITE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 const INVITE_LENGTH = 8;
@@ -107,6 +109,7 @@ export const mine = query({
         return {
           _id: group._id,
           name: group.name,
+          currency: group.currency ?? null,
           joinedAt: membership._creationTime,
           net: net.get(group._id) ?? 0,
         };
@@ -139,8 +142,12 @@ export const get = query({
     return {
       _id: group._id,
       name: group.name,
+      currency: group.currency ?? null,
       inviteCode: group.inviteCode,
       viewerId: userId,
+      // Members come oldest first, so the first one runs the group (see
+      // `getAdmin`).
+      adminId: members[0].userId,
       members: members.map((member) => ({
         userId: member.userId,
         name: member.name,
@@ -185,13 +192,19 @@ export const preview = query({
 });
 
 export const create = mutation({
-  args: { name: v.string() },
+  // No currency is fine: the group then shows bare numbers until the admin
+  // picks one.
+  args: { name: v.string(), currency: v.optional(v.string()) },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
+    if (args.currency !== undefined && !findCurrency(args.currency)) {
+      throw new ConvexError("Pick a currency from the list.");
+    }
     const groupId = await ctx.db.insert("groups", {
       name: cleanGroupName(args.name),
       inviteCode: await uniqueInviteCode(ctx),
       createdBy: userId,
+      currency: args.currency,
     });
     await addMember(ctx, groupId, userId);
     return groupId;
@@ -220,14 +233,47 @@ export const join = mutation({
   },
 });
 
-export const rename = mutation({
-  args: { groupId: v.id("groups"), name: v.string() },
+/**
+ * Saves the group's settings. Only the admin can. Once a currency is set, it
+ * only changes while nothing is open in the group: otherwise every amount
+ * people already agreed on would quietly mean something else.
+ */
+export const update = mutation({
+  args: {
+    groupId: v.id("groups"),
+    name: v.string(),
+    currency: v.optional(v.string()),
+  },
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
-    await requireMembership(ctx, args.groupId, userId);
-    await ctx.db.patch(args.groupId, { name: cleanGroupName(args.name) });
+    await requireAdmin(ctx, args.groupId, userId);
+    const group = (await ctx.db.get(args.groupId))!;
+    const name = cleanGroupName(args.name);
+    const currency = args.currency ?? group.currency;
+    if (currency !== group.currency) {
+      if (!findCurrency(currency)) {
+        throw new ConvexError("Pick a currency from the list.");
+      }
+      if (group.currency !== undefined && (await hasOpenDebts(ctx, args.groupId))) {
+        throw new ConvexError(
+          "The currency can only change while no qaryz in the group is open.",
+        );
+      }
+    }
+    await ctx.db.patch(args.groupId, { name, currency });
   },
 });
+
+/** Whether anything in the group is still pending or being paid back. */
+async function hasOpenDebts(ctx: MutationCtx, groupId: Id<"groups">) {
+  const debts = await ctx.db
+    .query("debts")
+    .withIndex("by_group", (q) => q.eq("groupId", groupId))
+    .collect();
+  return debts.some(
+    (debt) => debt.status === "pending" || debt.status === "active",
+  );
+}
 
 /** Replaces the invite link, so the old one stops working. */
 export const resetInviteCode = mutation({

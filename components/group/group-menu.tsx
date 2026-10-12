@@ -5,11 +5,12 @@ import {
   LinkIcon,
   LogOutIcon,
   MoreHorizontalIcon,
-  PencilIcon,
   RotateCcwIcon,
+  Settings2Icon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CurrencySelect } from "@/components/currency-select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -25,6 +26,7 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -37,21 +39,30 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/convex/_generated/api";
+import { findCurrency } from "@/convex/currencies";
 import { errorMessage } from "@/lib/errors";
-import type { Group } from "./types";
+import { firstName } from "@/lib/names";
+import type { Debt, Group } from "./types";
 
-type Open = "rename" | "reset" | "leave" | null;
+type Open = "settings" | "reset" | "leave" | null;
 
 export function GroupMenu({
   group,
+  debts,
   onInvite,
 }: {
   group: Group;
+  debts: Debt[];
   onInvite: () => void;
 }) {
   const [open, setOpen] = useState<Open>(null);
@@ -72,9 +83,9 @@ export function GroupMenu({
               <LinkIcon />
               Invite people
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setOpen("rename")}>
-              <PencilIcon />
-              Rename group
+            <DropdownMenuItem onClick={() => setOpen("settings")}>
+              <Settings2Icon />
+              Group settings
             </DropdownMenuItem>
             <DropdownMenuItem onClick={() => setOpen("reset")}>
               <RotateCcwIcon />
@@ -91,46 +102,99 @@ export function GroupMenu({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <RenameDialog group={group} open={open === "rename"} onClose={close} />
+      <SettingsDialog
+        group={group}
+        debts={debts}
+        open={open === "settings"}
+        onClose={close}
+      />
       <ResetInviteDialog group={group} open={open === "reset"} onClose={close} />
       <LeaveDialog group={group} open={open === "leave"} onClose={close} />
     </>
   );
 }
 
-function RenameDialog({
+function SettingsDialog({
   group,
+  debts,
   open,
   onClose,
 }: {
   group: Group;
+  debts: Debt[];
   open: boolean;
   onClose: () => void;
 }) {
+  const admin = group.members.find((member) => member.userId === group.adminId);
+  const isAdmin = group.adminId === group.viewerId;
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Rename group</DialogTitle>
+          <DialogTitle>Group settings</DialogTitle>
+          {isAdmin ? null : (
+            <DialogDescription>
+              Only {admin ? firstName(admin.name) : "the admin"} can change
+              these, as the one who&apos;s been in the group longest.
+            </DialogDescription>
+          )}
         </DialogHeader>
-        <RenameForm group={group} onDone={onClose} />
+        <SettingsForm group={group} debts={debts} isAdmin={isAdmin} onDone={onClose} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function RenameForm({ group, onDone }: { group: Group; onDone: () => void }) {
-  const rename = useMutation(api.groups.rename);
+function SettingsForm({
+  group,
+  debts,
+  isAdmin,
+  onDone,
+}: {
+  group: Group;
+  debts: Debt[];
+  isAdmin: boolean;
+  onDone: () => void;
+}) {
+  const update = useMutation(api.groups.update);
   const [name, setName] = useState(group.name);
+  const [currency, setCurrency] = useState(group.currency ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+
+  // Once set, the currency stays put while anything is open, or amounts
+  // people already agreed on would change meaning.
+  const locked =
+    group.currency !== null &&
+    debts.some((debt) => debt.status === "pending" || debt.status === "active");
+  const picked = findCurrency(currency);
+  const currencyChanged = currency !== (group.currency ?? "");
+  const changed = name.trim() !== group.name || currencyChanged;
+
+  let currencyHint: string | null = null;
+  if (!isAdmin) {
+    currencyHint = group.currency ? null : "Not set yet.";
+  } else if (currencyChanged && picked && debts.length > 0) {
+    currencyHint = `Every amount already here, history included, will show in ${picked.name}.`;
+  } else if (locked) {
+    currencyHint = "It can only change while no qaryz in the group is open.";
+  } else if (group.currency === null) {
+    currencyHint = "Once it's set, it can only change while no qaryz is open.";
+  } else {
+    currencyHint = "Nothing is open right now, so you can change it.";
+  }
 
   async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
     try {
-      await rename({ groupId: group._id, name });
-      toast.add({ title: "Group renamed", type: "success" });
+      await update({
+        groupId: group._id,
+        name,
+        currency: currency || undefined,
+      });
+      toast.add({ title: "Settings saved", type: "success" });
       onDone();
     } catch (caught) {
       setError(errorMessage(caught));
@@ -140,28 +204,53 @@ function RenameForm({ group, onDone }: { group: Group; onDone: () => void }) {
 
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
-      <Field data-invalid={error ? true : undefined}>
-        <FieldLabel htmlFor="rename-group">Name</FieldLabel>
-        <Input
-          id="rename-group"
-          value={name}
-          onChange={(event) => {
-            setName(event.target.value);
-            setError(null);
-          }}
-          maxLength={48}
-          autoComplete="off"
-          aria-invalid={error ? true : undefined}
-          autoFocus
-        />
-        {error ? <FieldError>{error}</FieldError> : null}
-      </Field>
+      <FieldGroup className="gap-5">
+        <Field data-disabled={isAdmin ? undefined : true}>
+          <FieldLabel htmlFor="group-name">Name</FieldLabel>
+          <Input
+            id="group-name"
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setError(null);
+            }}
+            maxLength={48}
+            autoComplete="off"
+            disabled={!isAdmin}
+          />
+        </Field>
+        <Field data-disabled={isAdmin && !locked ? undefined : true}>
+          <FieldLabel htmlFor="group-currency">Currency</FieldLabel>
+          <CurrencySelect
+            id="group-currency"
+            value={currency}
+            onChange={(event) => {
+              setCurrency(event.target.value);
+              setError(null);
+            }}
+            disabled={!isAdmin || locked}
+            placeholder={group.currency === null ? "Pick a currency" : undefined}
+          />
+          {currencyHint ? <FieldDescription>{currencyHint}</FieldDescription> : null}
+        </Field>
+      </FieldGroup>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
       <DialogFooter>
-        <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
-        <Button type="submit" disabled={pending || !name.trim() || name.trim() === group.name}>
-          {pending ? <Spinner data-icon="inline-start" /> : null}
-          Save name
-        </Button>
+        {isAdmin ? (
+          <>
+            <DialogClose render={<Button variant="outline" />}>Cancel</DialogClose>
+            <Button type="submit" disabled={pending || !name.trim() || !changed}>
+              {pending ? <Spinner data-icon="inline-start" /> : null}
+              Save
+            </Button>
+          </>
+        ) : (
+          <DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+        )}
       </DialogFooter>
     </form>
   );

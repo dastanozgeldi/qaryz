@@ -17,9 +17,9 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
+import { CurrencyProvider, useMoney } from "@/hooks/use-currency";
 import { computeBalances } from "@/lib/balances";
 import { rememberGroup } from "@/lib/last-group";
-import { formatAmount } from "@/lib/money";
 import { cn } from "@/lib/utils";
 import { AddDebtDialog, type AddMode } from "./add-debt-dialog";
 import { DebtList } from "./debt-list";
@@ -63,7 +63,11 @@ export function GroupView({ groupId }: { groupId: string }) {
   if (group === undefined || debts === undefined || settlements === undefined) {
     return <GroupSkeleton />;
   }
-  return <GroupLoaded group={group} debts={debts} settlements={settlements} />;
+  return (
+    <CurrencyProvider currency={group.currency}>
+      <GroupLoaded group={group} debts={debts} settlements={settlements} />
+    </CurrencyProvider>
+  );
 }
 
 function GroupLoaded({
@@ -80,6 +84,7 @@ function GroupLoaded({
   const [addFor, setAddFor] = useState<string | null>(null);
   const [addMode, setAddMode] = useState<AddMode>("one");
   const [settleWith, setSettleWith] = useState<string | null>(null);
+  const money = useMoney();
 
   const viewerId = group.viewerId;
   const others = group.members.filter((member) => member.userId !== viewerId);
@@ -153,7 +158,11 @@ function GroupLoaded({
             <UserPlusIcon data-icon="inline-start" />
             Invite
           </Button>
-          <GroupMenu group={group} onInvite={() => setInviteOpen(true)} />
+          <GroupMenu
+            group={group}
+            debts={debts}
+            onInvite={() => setInviteOpen(true)}
+          />
         </div>
       </div>
 
@@ -191,7 +200,7 @@ function GroupLoaded({
               balances.net < 0 && "text-owe",
             )}
           >
-            {formatAmount(balances.net)}
+            {money(balances.net)}
           </p>
         </div>
         {balances.owedToYou > 0 && balances.youOwe > 0 ? (
@@ -199,13 +208,13 @@ function GroupLoaded({
             <div className="flex flex-col gap-0.5">
               <dt className="text-muted-foreground">Owed to you</dt>
               <dd className="font-display font-medium text-owed">
-                {formatAmount(balances.owedToYou)}
+                {money(balances.owedToYou)}
               </dd>
             </div>
             <div className="flex flex-col gap-0.5">
               <dt className="text-muted-foreground">You owe</dt>
               <dd className="font-display font-medium text-owe">
-                {formatAmount(balances.youOwe)}
+                {money(balances.youOwe)}
               </dd>
             </div>
           </dl>
@@ -236,7 +245,7 @@ function GroupLoaded({
             {alone
               ? "You can add a qaryz or split a bill once someone joins."
               : awaitingApproval > 0
-                ? `${formatAmount(awaitingApproval)} waiting for approval`
+                ? `${money(awaitingApproval)} waiting for approval`
                 : "Someone owes you? Add it and they approve."}
           </p>
         </div>

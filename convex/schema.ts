@@ -25,7 +25,12 @@ export default defineSchema({
   groups: defineTable({
     name: v.string(),
     inviteCode: v.string(),
+    // Who made the group. Not who runs it now: that's whoever has been a
+    // member longest (`getAdmin` in access.ts).
     createdBy: v.string(),
+    // An ISO code from currencies.ts. Missing on groups made before there
+    // was a choice, and until the admin picks one.
+    currency: v.optional(v.string()),
   }).index("by_invite_code", ["inviteCode"]),
 
   // User ids are Better Auth user ids (`identity.subject`). Name and image are
@@ -46,8 +51,8 @@ export default defineSchema({
     groupId: v.id("groups"),
     lenderId: v.string(),
     borrowerId: v.string(),
-    // Stored in hundredths (2 implied decimals) to avoid float drift. The
-    // currency is whatever the group agrees on.
+    // Stored in hundredths (2 implied decimals) to avoid float drift, in
+    // the group's currency.
     amount: v.number(),
     note: v.optional(v.string()),
     status: debtStatus,

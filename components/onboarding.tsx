@@ -3,6 +3,7 @@
 import { useMutation } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { CurrencySelect } from "@/components/currency-select";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -13,6 +14,7 @@ import {
   FieldSeparator,
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { NativeSelectOption } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/errors";
@@ -46,6 +48,10 @@ function CreateGroupForm() {
   const createGroup = useMutation(api.groups.create);
   const router = useRouter();
   const [name, setName] = useState("");
+  // A code from the list, "none" for a currency that isn't in it, or "" until
+  // they pick. There's no default: guessing tenge is how a group abroad ends
+  // up typing tenge into a won notebook.
+  const [currency, setCurrency] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -54,7 +60,10 @@ function CreateGroupForm() {
     setPending(true);
     setError(null);
     try {
-      const groupId = await createGroup({ name });
+      const groupId = await createGroup({
+        name,
+        currency: currency === "none" ? undefined : currency,
+      });
       router.push(`/g/${groupId}`);
     } catch (caught) {
       setError(errorMessage(caught));
@@ -79,7 +88,24 @@ function CreateGroupForm() {
           />
           {error ? <FieldError>{error}</FieldError> : null}
         </Field>
-        <Button type="submit" size="lg" disabled={pending || !name.trim()}>
+        <Field>
+          <FieldLabel htmlFor="group-currency">Currency</FieldLabel>
+          <CurrencySelect
+            id="group-currency"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+            placeholder="Pick a currency"
+            required
+          >
+            <NativeSelectOption value="none">Not in the list</NativeSelectOption>
+          </CurrencySelect>
+          <FieldDescription>
+            {currency === "none"
+              ? "Amounts will show without a sign. You can pick a currency later in the group's settings."
+              : "Every amount in the group is counted in it."}
+          </FieldDescription>
+        </Field>
+        <Button type="submit" size="lg" disabled={pending || !name.trim() || !currency}>
           {pending ? <Spinner data-icon="inline-start" /> : null}
           Create group
         </Button>

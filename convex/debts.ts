@@ -144,6 +144,7 @@ export const inbox = query({
           ...item,
           bill: bill ? billSummary(bill) : null,
           groupName: group?.name ?? "A group",
+          currency: group?.currency ?? null,
           counterpart: {
             name: counterpart?.name ?? "Someone",
             image: counterpart?.image,

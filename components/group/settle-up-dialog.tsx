@@ -18,16 +18,17 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/convex/_generated/api";
 import { remaining } from "@/convex/amounts";
+import { useMoney } from "@/hooks/use-currency";
 import { errorMessage } from "@/lib/errors";
 import { formatAmount, parseAmount } from "@/lib/money";
 import { firstName } from "@/lib/names";
 import { cn } from "@/lib/utils";
+import { AmountInput } from "./amount-input";
 import type { Debt, Group, Member, Settlement } from "./types";
 
 /** What the viewer and one other person owe each other, and what's in the way of settling up. */
@@ -118,6 +119,7 @@ function SettleUp({
   onDone: () => void;
 }) {
   const create = useMutation(api.settlements.create);
+  const money = useMoney();
   const name = firstName(counterpart.name);
   const { theyOwe, iOwe, offset, net, paymentWaiting, settlementWaiting } =
     standing(group.viewerId, counterpart.userId, debts, settlements);
@@ -146,13 +148,13 @@ function SettleUp({
 
   let hint: string;
   if (cash === null || over || nothing) {
-    hint = offset > 0 ? `Up to ${formatAmount(rest)}, or 0 to only cancel out.` : `Up to ${formatAmount(rest)}.`;
+    hint = offset > 0 ? `Up to ${money(rest)}, or 0 to only cancel out.` : `Up to ${money(rest)}.`;
   } else if (cash === rest) {
     hint = "That settles everything between you.";
   } else if (cash === 0) {
-    hint = `Only the ${formatAmount(offset)} cancels out for now.`;
+    hint = `Only the ${money(offset)} cancels out for now.`;
   } else {
-    const still = formatAmount(rest - cash);
+    const still = money(rest - cash);
     hint = iAmReceiver ? `${name} will still owe ${still}.` : `You'll still owe ${still}.`;
   }
 
@@ -163,7 +165,7 @@ function SettleUp({
         cash === null
           ? "Enter an amount like 3000, or 0."
           : over
-            ? `You can record up to ${formatAmount(rest)}.`
+            ? `You can record up to ${money(rest)}.`
             : "Enter how much was paid.",
       );
       return;
@@ -183,8 +185,8 @@ function SettleUp({
             : result.allSquare
               ? `Settled up with ${name}. You're all square.`
               : cash > 0
-                ? `Recorded ${formatAmount(cash)} from ${name}`
-                : `Cancelled out ${formatAmount(offset)}`,
+                ? `Recorded ${money(cash)} from ${name}`
+                : `Cancelled out ${money(offset)}`,
         type: "success",
       });
       onDone();
@@ -200,7 +202,7 @@ function SettleUp({
       ? "Settle up"
       : cash !== null && cash > 0
         ? `Ask ${name} to confirm`
-        : `Cancel out ${formatAmount(offset)}`;
+        : `Cancel out ${money(offset)}`;
 
   return (
     <>
@@ -242,7 +244,7 @@ function SettleUp({
       </dl>
       {offset > 0 && !even ? (
         <p className="-mt-1 text-sm text-muted-foreground">
-          The {formatAmount(offset)} you owe each other cancels out.
+          The {money(offset)} you owe each other cancels out.
         </p>
       ) : null}
 
@@ -262,7 +264,7 @@ function SettleUp({
               <FieldLabel htmlFor="settle-amount">
                 {iAmReceiver ? `How much did ${name} pay you?` : `How much did you pay ${name}?`}
               </FieldLabel>
-              <Input
+              <AmountInput
                 id="settle-amount"
                 value={value}
                 onChange={(event) => {
@@ -273,13 +275,12 @@ function SettleUp({
                 inputMode="decimal"
                 autoComplete="off"
                 aria-invalid={error || over ? true : undefined}
-                className="h-12 font-display text-2xl md:text-2xl"
                 autoFocus
               />
               {error ? (
                 <FieldError>{error}</FieldError>
               ) : over ? (
-                <FieldError>You can record up to {formatAmount(rest)}.</FieldError>
+                <FieldError>You can record up to {money(rest)}.</FieldError>
               ) : (
                 <FieldDescription>{hint}</FieldDescription>
               )}
@@ -314,6 +315,7 @@ function LedgerLine({
   tone?: "owed" | "owe";
   strong?: boolean;
 }) {
+  const money = useMoney();
   return (
     <div className="flex items-baseline justify-between gap-3">
       <dt className={cn(strong ? "font-medium" : "text-muted-foreground")}>{label}</dt>
@@ -325,7 +327,7 @@ function LedgerLine({
           tone === "owe" && "text-owe",
         )}
       >
-        {formatAmount(amount)}
+        {money(amount)}
       </dd>
     </div>
   );

@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { api } from "@/convex/_generated/api";
-import { formatAmount } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { cn } from "@/lib/utils";
 
 export function GroupSwitcher({ currentGroupId }: { currentGroupId?: string }) {
@@ -51,7 +51,7 @@ export function GroupSwitcher({ currentGroupId }: { currentGroupId?: string }) {
                   )}
                 >
                   {group.net > 0 ? "+" : "−"}
-                  {formatAmount(group.net)}
+                  {formatMoney(group.net, group.currency)}
                 </DropdownMenuShortcut>
               ) : null}
             </DropdownMenuItem>

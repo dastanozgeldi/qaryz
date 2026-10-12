@@ -26,20 +26,21 @@ import { api } from "@/convex/_generated/api";
 import { remaining } from "@/convex/amounts";
 import type { FunctionReturnType } from "convex/server";
 import { useDebtActions } from "@/hooks/use-debt-actions";
-import { formatAmount } from "@/lib/money";
+import { formatMoney } from "@/lib/money";
 import { firstName } from "@/lib/names";
 import { timeAgo } from "@/lib/time";
 
 type InboxItem = FunctionReturnType<typeof api.debts.inbox>[number];
 
 function headline(item: InboxItem) {
+  const money = (hundredths: number) => formatMoney(hundredths, item.currency);
   const name = firstName(item.counterpart.name);
   if (item.kind === "settlement") {
     return item.settlement.cash > 0
-      ? `${name} says they paid you ${formatAmount(item.settlement.cash)} to settle up`
+      ? `${name} says they paid you ${money(item.settlement.cash)} to settle up`
       : `${name} settled up with you`;
   }
-  const total = formatAmount(item.debt.amount);
+  const total = money(item.debt.amount);
   if (item.kind === "approval") {
     return item.bill
       ? `${name} says your share is ${total}`
@@ -47,18 +48,19 @@ function headline(item: InboxItem) {
   }
   return item.repayment.amount >= remaining(item.debt)
     ? `${name} says the ${total} is paid off`
-    : `${name} says ${formatAmount(item.repayment.amount)} of the ${total} is paid back`;
+    : `${name} says ${money(item.repayment.amount)} of the ${total} is paid back`;
 }
 
 /** The second line: the qaryz note or bill, or what a settle-up cancels out. */
 function detail(item: InboxItem) {
+  const money = (hundredths: number) => formatMoney(hundredths, item.currency);
   if (item.kind === "settlement") {
     return item.settlement.offset > 0
-      ? `${formatAmount(item.settlement.offset)} you owe each other cancels out`
+      ? `${money(item.settlement.offset)} you owe each other cancels out`
       : undefined;
   }
   if (item.bill) {
-    return `${item.bill.note ?? "A split bill"}, ${formatAmount(item.bill.total)} split ${item.bill.shareCount} ways`;
+    return `${item.bill.note ?? "A split bill"}, ${money(item.bill.total)} split ${item.bill.shareCount} ways`;
   }
   return item.debt.note;
 }

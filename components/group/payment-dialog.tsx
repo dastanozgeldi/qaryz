@@ -18,13 +18,14 @@ import {
   FieldError,
   FieldLabel,
 } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/convex/_generated/api";
 import { remaining } from "@/convex/amounts";
+import { useMoney } from "@/hooks/use-currency";
 import { errorMessage } from "@/lib/errors";
 import { formatAmount, parseAmount } from "@/lib/money";
+import { AmountInput } from "./amount-input";
 import type { Debt } from "./types";
 
 /** Who's recording the payment, and the other person's first name. */
@@ -80,6 +81,7 @@ function PaymentForm({
   onDone: () => void;
 }) {
   const record = useMutation(api.repayments.record);
+  const money = useMoney();
   const { debt, role, counterpart } = target;
   const left = remaining(debt);
   // A payment the borrower recorded that the lender hasn't answered yet. The
@@ -100,13 +102,13 @@ function PaymentForm({
 
   let hint: string;
   if (parsed === null || over) {
-    hint = `Up to ${formatAmount(max)}.`;
+    hint = `Up to ${money(max)}.`;
   } else if (parsed === left) {
     hint = "That pays it off.";
   } else if (parsed === max && waiting > 0) {
-    hint = `With the ${formatAmount(waiting)} waiting for you to confirm, that pays it off.`;
+    hint = `With the ${money(waiting)} waiting for you to confirm, that pays it off.`;
   } else {
-    const still = formatAmount(left - parsed);
+    const still = money(left - parsed);
     hint =
       role === "borrower"
         ? `You'll still owe ${still}.`
@@ -129,7 +131,7 @@ function PaymentForm({
             ? `Sent to ${counterpart} to confirm`
             : paidOff
               ? "Paid off"
-              : `Marked ${formatAmount(parsed)} as paid back`,
+              : `Marked ${money(parsed)} as paid back`,
         type: "success",
       });
       onDone();
@@ -145,13 +147,13 @@ function PaymentForm({
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       {waiting > 0 ? (
         <p className="text-sm text-muted-foreground">
-          {counterpart} also says {formatAmount(waiting)} is paid back. Answer
+          {counterpart} also says {money(waiting)} is paid back. Answer
           that one from the list.
         </p>
       ) : null}
       <Field data-invalid={invalid ? true : undefined}>
         <FieldLabel htmlFor="payment-amount">Amount</FieldLabel>
-        <Input
+        <AmountInput
           id="payment-amount"
           value={value}
           onChange={(event) => {
@@ -162,14 +164,13 @@ function PaymentForm({
           inputMode="decimal"
           autoComplete="off"
           aria-invalid={invalid ? true : undefined}
-          className="h-12 font-display text-2xl md:text-2xl"
           autoFocus
           required
         />
         {error ? (
           <FieldError>{error}</FieldError>
         ) : over ? (
-          <FieldError>You can mark up to {formatAmount(max)}.</FieldError>
+          <FieldError>You can mark up to {money(max)}.</FieldError>
         ) : (
           <FieldDescription>{hint}</FieldDescription>
         )}

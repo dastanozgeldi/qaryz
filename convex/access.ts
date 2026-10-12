@@ -41,3 +41,28 @@ export async function requireMembership(
   }
   return membership;
 }
+
+/**
+ * The member who runs the group's settings: whoever has been in it longest.
+ * Nothing stores it, so when they leave it passes to the next one.
+ */
+export async function getAdmin(ctx: Ctx, groupId: Id<"groups">) {
+  return await ctx.db
+    .query("members")
+    .withIndex("by_group", (q) => q.eq("groupId", groupId))
+    .first();
+}
+
+export async function requireAdmin(
+  ctx: Ctx,
+  groupId: Id<"groups">,
+  userId: string,
+) {
+  await requireMembership(ctx, groupId, userId);
+  const admin = await getAdmin(ctx, groupId);
+  if (admin?.userId !== userId) {
+    throw new ConvexError(
+      `Only ${admin?.name ?? "the group's admin"} can change the group's settings.`,
+    );
+  }
+}

@@ -3,8 +3,8 @@
 import { MemberAvatar } from "@/components/member-avatar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
+import { useMoney } from "@/hooks/use-currency";
 import { useDebtActions } from "@/hooks/use-debt-actions";
-import { formatAmount } from "@/lib/money";
 import { firstName } from "@/lib/names";
 import { timeAgo } from "@/lib/time";
 import type { Group, Settlement } from "./types";
@@ -18,6 +18,7 @@ export function PendingSettlements({
   settlements: Settlement[];
 }) {
   const { runSettlement, isPending, isBusy } = useDebtActions();
+  const money = useMoney();
 
   return (
     <ul className="flex flex-col divide-y">
@@ -34,13 +35,13 @@ export function PendingSettlements({
               <p className="font-medium">
                 {name} says they paid you{" "}
                 <span className="font-display text-owed">
-                  {formatAmount(settlement.cash)}
+                  {money(settlement.cash)}
                 </span>{" "}
                 to settle up
               </p>
               {settlement.offset > 0 ? (
                 <p className="text-sm text-foreground/80">
-                  And the {formatAmount(settlement.offset)} you owe each other
+                  And the {money(settlement.offset)} you owe each other
                   cancels out.
                 </p>
               ) : null}

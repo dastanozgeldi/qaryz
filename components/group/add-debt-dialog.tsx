@@ -32,10 +32,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { api } from "@/convex/_generated/api";
+import { useCurrency, useMoney } from "@/hooks/use-currency";
 import { errorMessage } from "@/lib/errors";
 import { formatAmount, parseAmount } from "@/lib/money";
 import { firstName } from "@/lib/names";
 import { splitEqually } from "@/lib/split";
+import { AmountInput } from "./amount-input";
 import type { Group } from "./types";
 
 export type AddMode = "one" | "split";
@@ -117,6 +119,8 @@ function AddDebtForm({
   onDone: () => void;
 }) {
   const createDebt = useMutation(api.debts.create);
+  const currency = useCurrency();
+  const money = useMoney();
   const others = group.members.filter(
     (member) => member.userId !== group.viewerId,
   );
@@ -153,7 +157,7 @@ function AddDebtForm({
       });
       toast.add({
         title: `Request sent to ${firstName(borrower.name)}`,
-        description: `${formatAmount(parsed)} counts once they approve it.`,
+        description: `${money(parsed)} counts once they approve it.`,
         type: "success",
       });
       onDone();
@@ -196,7 +200,7 @@ function AddDebtForm({
 
         <Field data-invalid={amountError ? true : undefined}>
           <FieldLabel htmlFor="debt-amount">How much?</FieldLabel>
-          <Input
+          <AmountInput
             id="debt-amount"
             value={amount}
             onChange={(event) => {
@@ -207,14 +211,15 @@ function AddDebtForm({
             autoComplete="off"
             placeholder="0"
             aria-invalid={amountError ? true : undefined}
-            className="h-12 font-display text-2xl md:text-2xl"
             required
           />
           {amountError ? (
             <FieldError>{amountError}</FieldError>
           ) : (
             <FieldDescription>
-              No currency. Use whatever your group agreed on.
+              {currency
+                ? `In ${currency.name}, the group's currency.`
+                : "No currency set. Use whatever your group agreed on."}
             </FieldDescription>
           )}
         </Field>
@@ -254,6 +259,7 @@ type SplitMode = "equal" | "custom";
 
 function SplitForm({ group, onDone }: { group: Group; onDone: () => void }) {
   const createBill = useMutation(api.bills.create);
+  const money = useMoney();
   const viewerId = group.viewerId;
   // You first, then everyone else.
   const people = [
@@ -301,8 +307,8 @@ function SplitForm({ group, onDone }: { group: Group; onDone: () => void }) {
       const left = totalAmount - assigned;
       problem =
         left > 0
-          ? `${formatAmount(left)} left to split.`
-          : `That's ${formatAmount(-left)} more than the total.`;
+          ? `${money(left)} left to split.`
+          : `That's ${money(-left)} more than the total.`;
     }
   }
   const ready = totalAmount !== null && problem === null;
@@ -386,7 +392,7 @@ function SplitForm({ group, onDone }: { group: Group; onDone: () => void }) {
 
         <Field>
           <FieldLabel htmlFor="bill-total">Total you paid</FieldLabel>
-          <Input
+          <AmountInput
             id="bill-total"
             value={total}
             onChange={(event) => {
@@ -396,7 +402,6 @@ function SplitForm({ group, onDone }: { group: Group; onDone: () => void }) {
             inputMode="decimal"
             autoComplete="off"
             placeholder="0"
-            className="h-12 font-display text-2xl md:text-2xl"
             required
           />
         </Field>
@@ -445,7 +450,7 @@ function SplitForm({ group, onDone }: { group: Group; onDone: () => void }) {
                     <span className="text-sm text-muted-foreground">Not in</span>
                   ) : mode === "equal" ? (
                     <span className="font-display text-sm font-medium">
-                      {share ? formatAmount(share) : "–"}
+                      {share ? money(share) : "–"}
                     </span>
                   ) : (
                     <Input
@@ -472,7 +477,7 @@ function SplitForm({ group, onDone }: { group: Group; onDone: () => void }) {
           ) : (
             <FieldDescription>
               {ready
-                ? `${others.length === 1 ? firstName(others[0].name) : `${others.length} people`} will owe you ${formatAmount(othersTotal)} in total.`
+                ? `${others.length === 1 ? firstName(others[0].name) : `${others.length} people`} will owe you ${money(othersTotal)} in total.`
                 : others.length === 0
                   ? "Tick at least one other person."
                   : "Enter the total to see each share."}

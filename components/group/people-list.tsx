@@ -3,7 +3,7 @@
 import { PlusIcon } from "lucide-react";
 import { MemberAvatar } from "@/components/member-avatar";
 import { Button } from "@/components/ui/button";
-import { formatAmount } from "@/lib/money";
+import { useMoney } from "@/hooks/use-currency";
 import { firstName } from "@/lib/names";
 import { cn } from "@/lib/utils";
 import { standing } from "./settle-up-dialog";
@@ -92,5 +92,6 @@ export function PeopleList({
 }
 
 function Amount({ value }: { value: number }) {
-  return <span className="font-display font-medium">{formatAmount(value)}</span>;
+  const money = useMoney();
+  return <span className="font-display font-medium">{money(value)}</span>;
 }

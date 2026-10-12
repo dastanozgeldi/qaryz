@@ -23,8 +23,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { remaining } from "@/convex/amounts";
+import { useMoney, type Money } from "@/hooks/use-currency";
 import { useDebtActions } from "@/hooks/use-debt-actions";
-import { formatAmount } from "@/lib/money";
 import { firstName } from "@/lib/names";
 import { timeAgo } from "@/lib/time";
 import { cn } from "@/lib/utils";
@@ -122,8 +122,8 @@ export function DebtList({
   );
 }
 
-function billSubtitle(bill: NonNullable<Debt["bill"]>, payer: string) {
-  const total = formatAmount(bill.total);
+function billSubtitle(bill: NonNullable<Debt["bill"]>, payer: string, money: Money) {
+  const total = money(bill.total);
   return bill.payerShare > 0
     ? `${payer} paid ${total}, split ${bill.shareCount} ways`
     : `${payer} paid ${total} for ${bill.shareCount} ${bill.shareCount === 1 ? "person" : "people"}`;
@@ -142,6 +142,7 @@ function BillEntry({
   closed: boolean;
   children: React.ReactNode;
 }) {
+  const money = useMoney();
   const youPaid = bill.payerId === viewerId;
   const payer = youPaid ? "You" : nameOf(membersById, bill.payerId);
 
@@ -160,7 +161,7 @@ function BillEntry({
         <div className={cn("flex items-baseline justify-between gap-3", closed && "opacity-70")}>
           <div className="flex min-w-0 flex-col gap-0.5">
             <p className="truncate font-medium">{bill.note ?? "A split bill"}</p>
-            <p className="text-xs text-muted-foreground">{billSubtitle(bill, payer)}</p>
+            <p className="text-xs text-muted-foreground">{billSubtitle(bill, payer, money)}</p>
           </div>
           <span
             className={cn(
@@ -168,14 +169,14 @@ function BillEntry({
               closed && "line-through decoration-[1.5px]",
             )}
           >
-            {formatAmount(bill.total)}
+            {money(bill.total)}
           </span>
         </div>
         <ul aria-label="Shares" className="flex flex-col divide-y rounded-lg border bg-background/50 px-3">
           {bill.payerShare > 0 ? (
             <li className="flex items-baseline justify-between gap-3 py-2.5 text-sm text-muted-foreground">
               <span>{youPaid ? "Your own share" : `${payer}'s own share`}</span>
-              <span className="font-display">{formatAmount(bill.payerShare)}</span>
+              <span className="font-display">{money(bill.payerShare)}</span>
             </li>
           ) : null}
           {children}
@@ -208,6 +209,7 @@ function DebtRow({
   // A share listed inside its bill: smaller, and the note lives on the bill.
   compact?: boolean;
 }) {
+  const money = useMoney();
   const iLent = debt.lenderId === viewerId;
   const iOwe = debt.borrowerId === viewerId;
   const lender = nameOf(membersById, debt.lenderId);
@@ -300,7 +302,7 @@ function DebtRow({
             {debt.bill && !compact && (iOwe || iLent) ? (
               <p className="text-xs text-muted-foreground">
                 {iOwe ? "Your" : `${borrower}'s`} share of{" "}
-                {formatAmount(debt.bill.total)}, split {debt.bill.shareCount} ways
+                {money(debt.bill.total)}, split {debt.bill.shareCount} ways
               </p>
             ) : null}
           </div>
@@ -315,11 +317,11 @@ function DebtRow({
                 closed && "line-through decoration-[1.5px]",
               )}
             >
-              {formatAmount(debt.status === "active" ? left : debt.amount)}
+              {money(debt.status === "active" ? left : debt.amount)}
             </span>
             {partlyRepaid ? (
               <span className="text-xs text-muted-foreground">
-                left of {formatAmount(debt.amount)}
+                left of {money(debt.amount)}
               </span>
             ) : null}
           </div>
@@ -354,7 +356,7 @@ function DebtRow({
           >
             {debt.repayments.map((repayment) => (
               <li key={repayment._id}>
-                {paymentLine(repayment, { iLent, iOwe, lender, borrower })}
+                {paymentLine(repayment, { iLent, iOwe, lender, borrower }, money)}
               </li>
             ))}
           </ul>
@@ -374,7 +376,7 @@ function DebtRow({
           <AnswerButtons
             busy={busy}
             noLabel="Not yet"
-            yesLabel={`Confirm ${formatAmount(waitingPayment.amount)}`}
+            yesLabel={`Confirm ${money(waitingPayment.amount)}`}
             noPending={actions.isPending(waitingPayment._id, "rejectRepayment")}
             yesPending={actions.isPending(waitingPayment._id, "confirmRepayment")}
             onNo={() => actions.runRepayment("rejectRepayment", waitingPayment._id)}
@@ -389,8 +391,9 @@ function DebtRow({
 function paymentLine(
   repayment: Repayment,
   who: { iLent: boolean; iOwe: boolean; lender: string; borrower: string },
+  money: Money,
 ) {
-  const amount = formatAmount(repayment.amount);
+  const amount = money(repayment.amount);
   const when = timeAgo(repayment.respondedAt ?? repayment._creationTime);
   if (repayment.status === "confirmed") {
     return repayment.kind === "offset"
@@ -447,13 +450,14 @@ function CancelDialog({
   onClose: () => void;
   onConfirm: (debt: Debt) => void;
 }) {
+  const money = useMoney();
   // Keep showing the last request while the dialog animates closed.
   const [shown, setShown] = useState(debt);
   if (debt !== null && debt !== shown) {
     setShown(debt);
   }
   const borrower = shown ? nameOf(membersById, shown.borrowerId) : "";
-  const amount = shown ? formatAmount(shown.amount) : "";
+  const amount = shown ? money(shown.amount) : "";
 
   return (
     <AlertDialog open={debt !== null} onOpenChange={(open) => !open && onClose()}>

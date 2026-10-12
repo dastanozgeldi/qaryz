@@ -12,6 +12,7 @@ import type * as access from "../access.js";
 import type * as amounts from "../amounts.js";
 import type * as auth from "../auth.js";
 import type * as bills from "../bills.js";
+import type * as currencies from "../currencies.js";
 import type * as debts from "../debts.js";
 import type * as groups from "../groups.js";
 import type * as http from "../http.js";
@@ -30,6 +31,7 @@ declare const fullApi: ApiFromModules<{
   amounts: typeof amounts;
   auth: typeof auth;
   bills: typeof bills;
+  currencies: typeof currencies;
   debts: typeof debts;
   groups: typeof groups;
   http: typeof http;

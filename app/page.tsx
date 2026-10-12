@@ -64,7 +64,7 @@ export default function Home() {
           <Step
             number={3}
             title="They approve it"
-            body="It only counts once they say yes. They can pay you back bit by bit, or settle up everything between you at once. It's crossed out once it's paid off."
+            body="It only counts once they say yes. When you're the one who owes, add it yourself and it counts right away. Pay back bit by bit, or settle up everything at once. It's crossed out once it's paid off."
           />
         </ol>
       </section>
@@ -120,7 +120,7 @@ const exampleRows: ExampleRow[] = [
     name: "Dana Mukanova",
     title: "You owe Dana",
     note: "Pizza on Friday",
-    status: "Approved 2 days ago",
+    status: "Added by you, 2 days ago",
     amount: "1 500",
     tone: "owe",
   },

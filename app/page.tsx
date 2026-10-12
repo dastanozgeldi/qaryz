@@ -34,7 +34,7 @@ export default function Home() {
             <div className="flex flex-col gap-3">
               <GoogleButton className="sm:items-start" />
               <p className="text-sm text-muted-foreground">
-                Free. Works with whatever currency your group uses.
+                Free. Each group picks its own currency.
               </p>
             </div>
           </div>

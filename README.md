@@ -2,13 +2,13 @@
 
 A shared debt notebook for friend groups. *Qaryz* (қарыз) is Kazakh for debt.
 
-1. Sign in with Google and create a group, or open an invite link.
+1. Sign in with Google and create a group (with its currency), or open an invite link.
 2. Share the invite link in your group chat (there's a Telegram button).
 3. Once someone joins, **+ Add** a qaryz: who owes you, how much, and an optional note.
 4. It shows up in their inbox (live, with a toast). It only counts once they **Approve**.
 5. When it's paid back, they mark it paid and you confirm, or you mark it paid yourself. Paid qaryz are crossed out in History.
 
-There's no currency handling on purpose: amounts are plain numbers in whatever the group agrees on.
+Each group has a currency (₸, ₩, $, …), picked when the group is made, and every amount in the group shows with its sign, including in the field you type into. There's no conversion between currencies. Whoever has been in the group longest runs its settings, the name and the currency. Groups made before currencies existed, or with one that's not in the list, show bare numbers until the admin picks one. After that the currency only changes while no qaryz in the group is open, so amounts people already agreed on can't quietly change meaning.
 
 ## Stack
 
@@ -36,14 +36,15 @@ bun dev           # http://localhost:3000
 convex/
   schema.ts       groups, members, debts (a "qaryz" is a row in debts), repayments, settlements, bills
   auth.ts         Better Auth config (Google), keeps member names/avatars in sync
-  groups.ts       create, join by invite code, preview, rename, reset link, leave
+  groups.ts       create, join by invite code, preview, settings (name, currency), reset link, leave
   debts.ts        add, approve/decline, cancel, list with payments and bills, inbox
   bills.ts        split a bill: one qaryz per person's share
   repayments.ts   pay back in full or in parts; borrower's payments need confirming
   settlements.ts  settle up everything between two people in one go
   ledger.ts       shared server helpers: open qaryz between two people, oldest-first allocation
   amounts.ts      remaining(), shared with the client
-  access.ts       signed-in and membership checks shared by every function
+  currencies.ts   the currencies a group can pick, shared with the client
+  access.ts       signed-in, membership and admin checks shared by every function
 app/
   page.tsx                 landing
   sign-in/                 Google sign-in, returns to ?next=
@@ -104,4 +105,3 @@ vercel env add CONVEX_DEPLOY_KEY production --sensitive < key.txt && rm key.txt
 - Partial repayments, editing a qaryz, attaching receipts
 - Splitting one bill across several people
 - Simplifying debts across the group (A owes B, B owes C → A owes C)
-- An optional per-group currency label

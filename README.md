@@ -2,12 +2,14 @@
 
 A shared debt notebook for friend groups. *Qaryz* (қарыз) is Kazakh for debt.
 
-1. Sign in with Google and create a group (with its currency), or open an invite link.
+1. Sign in with Google, say what your friends call you, and create a group (with its currency), or open an invite link.
 2. Share the invite link in your group chat (there's a Telegram button).
 3. Once someone joins, **+ Add** a qaryz: who owes you, how much, and an optional note.
 4. It shows up in their inbox (live, with a toast). It only counts once they **Approve**.
    When you're the one who owes, add it under **I owe** instead. It counts right away, with nothing to approve.
 5. When it's paid back, they mark it paid and you confirm, or you mark it paid yourself. Paid qaryz are crossed out in History.
+
+Your name starts out as the one on your Google account, which can be anything, so qaryz asks you to confirm or change it before you get in. You can change it later from the account menu, and it changes in every group you're in.
 
 Each group has a currency (₸, ₩, $, …), picked when the group is made, and every amount in the group shows with its sign, including in the field you type into. There's no conversion between currencies. Whoever has been in the group longest runs its settings, the name and the currency. Groups made before currencies existed, or with one that's not in the list, show bare numbers until the admin picks one. After that the currency only changes while no qaryz in the group is open, so amounts people already agreed on can't quietly change meaning.
 
@@ -35,8 +37,9 @@ bun dev           # http://localhost:3000
 
 ```
 convex/
-  schema.ts       groups, members, debts (a "qaryz" is a row in debts), repayments, settlements, bills
+  schema.ts       groups, members, profiles, debts (a "qaryz" is a row in debts), repayments, settlements, bills
   auth.ts         Better Auth config (Google), keeps member names/avatars in sync
+  profiles.ts     set the name your groups see (confirmed once, before using the app)
   groups.ts       create, join by invite code, preview, settings (name, currency), reset link, leave
   debts.ts        add (as lender or borrower), approve/decline, cancel, list with payments and bills, inbox
   bills.ts        split a bill: one qaryz per person's share

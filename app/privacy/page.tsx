@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT = "privacy@qaryz.com";
-const LAST_UPDATED = "10 October 2026";
+const LAST_UPDATED = "14 October 2026";
 
 const services = [
   {
@@ -84,6 +84,9 @@ export default function PrivacyPage() {
             <li>
               <strong className="font-medium">From your Google account:</strong>{" "}
               your name, email address, profile photo and Google account ID.
+              The name is only a starting point: qaryz asks you to confirm or
+              change it before you use the app, and the one you pick replaces
+              it.
               qaryz only asks Google for these, so it can’t see anything else in
               your Google account, such as your contacts, mail or files. Google
               also hands over sign-in tokens, which qaryz stores encrypted and

@@ -46,6 +46,14 @@ export default defineSchema({
     .index("by_user", ["userId"])
     .index("by_group_and_user", ["groupId", "userId"]),
 
+  // What qaryz keeps about a person beyond their auth user. No row yet means
+  // they haven't picked their name: Google's is only a first guess.
+  profiles: defineTable({
+    userId: v.string(),
+    // When they last confirmed or changed their name (`profiles.setName`).
+    nameSetAt: v.number(),
+  }).index("by_user", ["userId"]),
+
   // A single "qaryz": `borrowerId` owes `lenderId` `amount`.
   debts: defineTable({
     groupId: v.id("groups"),

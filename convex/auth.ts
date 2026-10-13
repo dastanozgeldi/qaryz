@@ -67,11 +67,17 @@ export const currentUser = query({
     if (!user) {
       return null;
     }
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_user", (q) => q.eq("userId", user._id))
+      .unique();
     return {
       id: user._id,
       name: user.name,
       email: user.email,
       image: user.image ?? undefined,
+      // False until they've confirmed or changed the name Google gave them.
+      nameSet: profile !== null,
     };
   },
 });

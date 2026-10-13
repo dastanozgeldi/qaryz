@@ -17,6 +17,7 @@ import type * as debts from "../debts.js";
 import type * as groups from "../groups.js";
 import type * as http from "../http.js";
 import type * as ledger from "../ledger.js";
+import type * as profiles from "../profiles.js";
 import type * as repayments from "../repayments.js";
 import type * as settlements from "../settlements.js";
 
@@ -36,6 +37,7 @@ declare const fullApi: ApiFromModules<{
   groups: typeof groups;
   http: typeof http;
   ledger: typeof ledger;
+  profiles: typeof profiles;
   repayments: typeof repayments;
   settlements: typeof settlements;
 }>;

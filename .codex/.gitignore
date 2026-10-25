@@ -1,0 +1,2 @@
+# Local agent archives and reports must never be committed.
+/migration/

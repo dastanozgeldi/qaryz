@@ -28,3 +28,24 @@ Retain qualifying friction even if it is later fixed or worked around; record th
 Before the final response, run one reporting pass. If candidates remain, from this file's directory run `npx --no-install next internal agent-feedback-instructions` once without piping or truncating its output. Follow its output or error guidance. If a network sandbox blocks it, retry with network access; if it still returns no output, continue normally.
 
 <!-- END:nextjs-agent-feedback -->
+
+
+## Codex project context
+
+Before project work, read `.codex/context.md`, then the relevant files in
+`.codex/memory/`. These preserve product decisions and operational context.
+Read `.codex/history.md` when an earlier conversation matters. Keep durable
+context current after meaningful decisions. Current code and current user
+instructions take precedence over historical notes.
+
+Use a separate branch/worktree for changes, especially when another agent or
+session is working in the main checkout. Do not change another session's files
+or staged work. Use Bun and the commands documented in the README.
+
+Reusable project workflows live in `.agents/skills/`; `$ship` requires a current
+request to commit and push. The application uses Better Auth, not Clerk.
+Preserve the notebook design and debt-approval trust rules described in context.
+
+The Claude-to-Codex cutover is complete. The private conversation/file archive
+is under `~/.codex/project-context/qaryz/`; it is local reference material, not
+repository content. Never stage or publish raw conversations or tool results.

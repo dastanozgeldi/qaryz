@@ -1,0 +1,2 @@
+- [qaryz MVP state](qaryz-mvp-state.md) — Convex team/deployment, pinned better-auth, shipped features, decisions (group settings, names, one-on-ones PR #1 + home list), notebook design
+- [Local browser testing](local-browser-testing.md) — headless Chromium path, temporary email/password trick for signed-in e2e

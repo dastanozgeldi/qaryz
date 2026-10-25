@@ -24,6 +24,11 @@ export function cleanNote(note: string | undefined) {
   return trimmed || undefined;
 }
 
+/** Marks that something just happened in the group, for the home list's order. */
+export async function touch(ctx: MutationCtx, groupId: Id<"groups">) {
+  await ctx.db.patch(groupId, { activityAt: Date.now() });
+}
+
 /** Approved qaryz where `borrowerId` owes `lenderId`, oldest first. */
 export async function openDebts(
   ctx: Ctx,

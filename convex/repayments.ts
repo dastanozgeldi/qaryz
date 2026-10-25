@@ -3,7 +3,7 @@ import type { Id } from "./_generated/dataModel";
 import { mutation, type MutationCtx } from "./_generated/server";
 import { requireUserId } from "./access";
 import { remaining } from "./amounts";
-import { applyPayment, pendingRepayment, pendingSettlement } from "./ledger";
+import { applyPayment, pendingRepayment, pendingSettlement, touch } from "./ledger";
 
 /**
  * Records money paid back towards a qaryz. From the lender it counts right
@@ -39,6 +39,7 @@ export const record = mutation({
       );
     }
     const pending = await pendingRepayment(ctx, debtId);
+    await touch(ctx, debt.groupId);
     if (role === "borrower") {
       if (pending) {
         throw new ConvexError(
@@ -112,6 +113,7 @@ export const confirm = mutation({
       status: "confirmed",
       respondedAt: Date.now(),
     });
+    await touch(ctx, debt.groupId);
     return { paidOff: await applyPayment(ctx, debt, repayment.amount) };
   },
 });
@@ -120,10 +122,11 @@ export const confirm = mutation({
 export const reject = mutation({
   args: { repaymentId: v.id("repayments") },
   handler: async (ctx, { repaymentId }) => {
-    await loadPendingForLender(ctx, repaymentId);
+    const { debt } = await loadPendingForLender(ctx, repaymentId);
     await ctx.db.patch(repaymentId, {
       status: "rejected",
       respondedAt: Date.now(),
     });
+    await touch(ctx, debt.groupId);
   },
 });

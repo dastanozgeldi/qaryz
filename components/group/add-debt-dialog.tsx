@@ -193,33 +193,36 @@ function AddDebtForm({
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <FieldGroup className="gap-5">
-        <FieldSet>
-          <FieldLegend variant="label">{question}</FieldLegend>
-          <RadioGroup
-            value={personId}
-            onValueChange={(value) => {
-              setPersonId(value as string);
-              setFormError(null);
-            }}
-            className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto p-0.5"
-          >
-            {others.map((member) => (
-              <FieldLabel key={member.userId} htmlFor={`person-${member.userId}`}>
-                <Field orientation="horizontal" className="gap-2.5">
-                  <MemberAvatar name={member.name} image={member.image} size="sm" />
-                  <FieldTitle className="min-w-0 flex-1">
-                    <span className="truncate">{firstName(member.name)}</span>
-                  </FieldTitle>
-                  <RadioGroupItem
-                    value={member.userId}
-                    id={`person-${member.userId}`}
-                    aria-label={member.name}
-                  />
-                </Field>
-              </FieldLabel>
-            ))}
-          </RadioGroup>
-        </FieldSet>
+        {/* A one-on-one only has the one person to pick. */}
+        {group.kind === "pair" ? null : (
+          <FieldSet>
+            <FieldLegend variant="label">{question}</FieldLegend>
+            <RadioGroup
+              value={personId}
+              onValueChange={(value) => {
+                setPersonId(value as string);
+                setFormError(null);
+              }}
+              className="grid max-h-60 grid-cols-2 gap-2 overflow-y-auto p-0.5"
+            >
+              {others.map((member) => (
+                <FieldLabel key={member.userId} htmlFor={`person-${member.userId}`}>
+                  <Field orientation="horizontal" className="gap-2.5">
+                    <MemberAvatar name={member.name} image={member.image} size="sm" />
+                    <FieldTitle className="min-w-0 flex-1">
+                      <span className="truncate">{firstName(member.name)}</span>
+                    </FieldTitle>
+                    <RadioGroupItem
+                      value={member.userId}
+                      id={`person-${member.userId}`}
+                      aria-label={member.name}
+                    />
+                  </Field>
+                </FieldLabel>
+              ))}
+            </RadioGroup>
+          </FieldSet>
+        )}
 
         <Field data-invalid={amountError ? true : undefined}>
           <FieldLabel htmlFor="debt-amount">How much?</FieldLabel>
@@ -241,8 +244,8 @@ function AddDebtForm({
           ) : (
             <FieldDescription>
               {currency
-                ? `In ${currency.name}, the group's currency.`
-                : "No currency set. Use whatever your group agreed on."}
+                ? `In ${currency.name}, the ${group.kind === "pair" ? "currency between you" : "group's currency"}.`
+                : `No currency set. Use whatever ${group.kind === "pair" ? "you two" : "your group"} agreed on.`}
             </FieldDescription>
           )}
         </Field>

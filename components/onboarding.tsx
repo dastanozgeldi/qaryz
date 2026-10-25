@@ -1,10 +1,18 @@
 "use client";
 
 import { useMutation } from "convex/react";
+import { UserIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CurrencySelect } from "@/components/currency-select";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   Field,
   FieldDescription,
@@ -20,31 +28,101 @@ import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/errors";
 import { parseInviteCode } from "@/lib/invite";
 
-export function Onboarding({ firstTime = false }: { firstTime?: boolean }) {
+/**
+ * What someone sees before they have any qaryz: the ways to start. The
+ * one-on-one dialog belongs to the page (`NewDialogs`), since starting one
+ * replaces this with the list.
+ */
+export function Onboarding({ onNewPair }: { onNewPair: () => void }) {
   return (
     <div className="mx-auto flex w-full max-w-md flex-col gap-8 py-4 sm:py-10">
       <div className="flex flex-col gap-3">
         <h1 className="font-heading text-2xl font-semibold tracking-tight text-balance">
-          {firstTime ? "Start with a group" : "Add a group"}
+          Start your notebook
         </h1>
         <p className="text-pretty text-muted-foreground">
-          A group is the people you lend money to and borrow from: flatmates,
-          your course, the team after work. Make one and share the link, or
-          join one a friend already made.
+          Write down what a friend owes you and send them the link. Or make a
+          group for the people you lend to and borrow from: flatmates, your
+          course, the team after work.
         </p>
       </div>
       <div className="flex flex-col gap-6 rounded-xl border bg-card p-5 shadow-xs sm:p-6">
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium">Just one person</p>
+            <p className="text-sm text-pretty text-muted-foreground">
+              Write down what they owe you, or what you owe them, and send
+              them the link.
+            </p>
+          </div>
+          <Button size="lg" variant="secondary" onClick={onNewPair}>
+            <UserIcon data-icon="inline-start" />
+            Write it down
+          </Button>
+        </div>
+        <Or />
         <CreateGroupForm />
-        <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">
-          or
-        </FieldSeparator>
+        <Or />
         <JoinGroupForm />
       </div>
     </div>
   );
 }
 
-function CreateGroupForm() {
+function Or() {
+  return (
+    <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">
+      or
+    </FieldSeparator>
+  );
+}
+
+export function NewGroupDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>New group</DialogTitle>
+          <DialogDescription>
+            For the people you lend to and borrow from. You&apos;ll get a
+            link to invite them.
+          </DialogDescription>
+        </DialogHeader>
+        <CreateGroupForm label="Name" />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export function JoinGroupDialog({
+  open,
+  onOpenChange,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Join with a link</DialogTitle>
+          <DialogDescription>
+            Paste the invite link someone sent you.
+          </DialogDescription>
+        </DialogHeader>
+        <JoinGroupForm label="Invite link" />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function CreateGroupForm({ label = "Create a group" }: { label?: string }) {
   const createGroup = useMutation(api.groups.create);
   const router = useRouter();
   const [name, setName] = useState("");
@@ -75,7 +153,7 @@ function CreateGroupForm() {
     <form onSubmit={onSubmit}>
       <FieldGroup className="gap-3">
         <Field data-invalid={error ? true : undefined}>
-          <FieldLabel htmlFor="group-name">Create a group</FieldLabel>
+          <FieldLabel htmlFor="group-name">{label}</FieldLabel>
           <Input
             id="group-name"
             value={name}
@@ -114,7 +192,7 @@ function CreateGroupForm() {
   );
 }
 
-function JoinGroupForm() {
+function JoinGroupForm({ label = "Join with an invite link" }: { label?: string }) {
   const joinGroup = useMutation(api.groups.join);
   const router = useRouter();
   const [link, setLink] = useState("");
@@ -143,7 +221,7 @@ function JoinGroupForm() {
     <form onSubmit={onSubmit}>
       <FieldGroup className="gap-3">
         <Field data-invalid={error ? true : undefined}>
-          <FieldLabel htmlFor="invite-link">Join with an invite link</FieldLabel>
+          <FieldLabel htmlFor="invite-link">{label}</FieldLabel>
           <Input
             id="invite-link"
             value={link}

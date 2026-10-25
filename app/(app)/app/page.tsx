@@ -1,34 +1,52 @@
 "use client";
 
 import { useConvexAuth, useQuery } from "convex/react";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useState } from "react";
+import { Home, NewDialogs, type NewKind } from "@/components/home";
 import { Onboarding } from "@/components/onboarding";
-import { Spinner } from "@/components/ui/spinner";
+import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/convex/_generated/api";
-import { lastGroup } from "@/lib/last-group";
 
-/** Sends people to the group they last opened, or onboarding if they have none. */
+/** Everyone you keep qaryz with, or the ways to start when there's no one yet. */
 export default function AppHome() {
   const { isAuthenticated } = useConvexAuth();
-  const groups = useQuery(api.groups.mine);
-  const router = useRouter();
+  const places = useQuery(api.groups.mine);
+  const [newOpen, setNewOpen] = useState<NewKind | null>(null);
 
-  useEffect(() => {
-    if (!groups?.length) {
-      return;
-    }
-    const last = lastGroup();
-    const target = groups.find((group) => group._id === last) ?? groups[0];
-    router.replace(`/g/${target._id}`);
-  }, [groups, router]);
-
-  if (!isAuthenticated || groups === undefined || groups.length > 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center">
-        <Spinner className="size-5 text-muted-foreground" />
-      </div>
-    );
+  let page;
+  if (!isAuthenticated || places === undefined) {
+    page = <HomeSkeleton />;
+  } else if (places.length === 0) {
+    page = <Onboarding onNewPair={() => setNewOpen("pair")} />;
+  } else {
+    page = <Home places={places} onNew={setNewOpen} />;
   }
-  return <Onboarding firstTime />;
+  return (
+    <>
+      {page}
+      <NewDialogs open={newOpen} onClose={() => setNewOpen(null)} />
+    </>
+  );
+}
+
+function HomeSkeleton() {
+  return (
+    <div className="flex flex-col gap-4" aria-busy="true">
+      <div className="flex items-center justify-between">
+        <Skeleton className="h-8 w-36" />
+        <Skeleton className="h-8 w-20" />
+      </div>
+      <div className="flex flex-col divide-y rounded-2xl border bg-card">
+        {[0, 1, 2].map((row) => (
+          <div key={row} className="flex items-center gap-3 px-4 py-3">
+            <Skeleton className="size-11 rounded-full" />
+            <div className="flex flex-1 flex-col gap-2">
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-4 w-44" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 }

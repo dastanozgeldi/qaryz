@@ -1,6 +1,7 @@
 "use client";
 
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -19,7 +20,13 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { api } from "@/convex/_generated/api";
 import { errorMessage } from "@/lib/errors";
+import { formatMoney } from "@/lib/money";
 import { firstName } from "@/lib/names";
+import { cn } from "@/lib/utils";
+
+type Preview = NonNullable<FunctionReturnType<typeof api.groups.preview>>;
+type GroupPreview = Extract<Preview, { kind: "group" }>;
+type PairPreview = Extract<Preview, { kind: "pair" }>;
 
 function whoIsHere(members: { name: string }[], count: number) {
   const names = members.slice(0, 2).map((member) => firstName(member.name));
@@ -31,8 +38,9 @@ function whoIsHere(members: { name: string }[], count: number) {
 }
 
 /**
- * The page an invite link opens. `autoJoin` is set when coming back from
- * Google sign-in, since the person already chose to join.
+ * The page an invite link opens: a group's, or a one-on-one's with the qaryz
+ * it carries. `autoJoin` is set when coming back from Google sign-in, since
+ * the person already chose to join.
  */
 export function JoinCard({ code, autoJoin }: { code: string; autoJoin: boolean }) {
   const preview = useQuery(api.groups.preview, { inviteCode: code });
@@ -80,10 +88,10 @@ export function JoinCard({ code, autoJoin }: { code: string; autoJoin: boolean }
     return (
       <Empty className="max-w-sm">
         <EmptyHeader>
-          <EmptyTitle>This invite link doesn&apos;t work</EmptyTitle>
+          <EmptyTitle>This link doesn&apos;t work</EmptyTitle>
           <EmptyDescription>
-            It may have been reset. Ask someone in the group to send a fresh
-            one.
+            It may have been reset, or someone already opened it. Ask whoever
+            sent it for a fresh one.
           </EmptyDescription>
         </EmptyHeader>
         <EmptyContent>
@@ -95,8 +103,52 @@ export function JoinCard({ code, autoJoin }: { code: string; autoJoin: boolean }
     );
   }
 
+  const pair = preview.kind === "pair";
+
   return (
     <div className="flex w-full max-w-sm flex-col gap-6 rounded-2xl border bg-card p-6 shadow-xs sm:p-8">
+      {preview.kind === "pair" ? (
+        <PairInvitation preview={preview} />
+      ) : (
+        <GroupInvitation preview={preview} />
+      )}
+
+      {isLoading ? (
+        <Skeleton className="h-11" />
+      ) : isAuthenticated ? (
+        <div className="flex flex-col gap-2">
+          <Button size="lg" className="h-11 text-[0.95rem]" onClick={onJoin} disabled={pending}>
+            {pending ? <Spinner data-icon="inline-start" /> : null}
+            {preview.kind === "pair" ? "Open it" : `Join ${preview.name}`}
+          </Button>
+          {error ? (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          <GoogleButton returnTo={`/join/${code}?go=1`}>
+            {pair ? "Continue with Google to open it" : "Continue with Google to join"}
+          </GoogleButton>
+          <p className="text-xs text-muted-foreground">
+            {preview.kind === "pair"
+              ? `${firstName(preview.from.name)} will see your name and photo.`
+              : "Your name and photo will be visible to the group."}{" "}
+            <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">
+              How qaryz handles your data
+            </Link>
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GroupInvitation({ preview }: { preview: GroupPreview }) {
+  return (
+    <>
       <div className="flex flex-col gap-3">
         <p className="text-sm text-muted-foreground">You&apos;re invited to</p>
         <h1 className="font-heading text-3xl font-semibold tracking-tight break-words">
@@ -116,35 +168,50 @@ export function JoinCard({ code, autoJoin }: { code: string; autoJoin: boolean }
         qaryz keeps track of who owes whom in the group. A qaryz only counts
         once the person who owes it approves.
       </p>
+    </>
+  );
+}
 
-      {isLoading ? (
-        <Skeleton className="h-11" />
-      ) : isAuthenticated ? (
-        <div className="flex flex-col gap-2">
-          <Button size="lg" className="h-11 text-[0.95rem]" onClick={onJoin} disabled={pending}>
-            {pending ? <Spinner data-icon="inline-start" /> : null}
-            Join {preview.name}
-          </Button>
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
+/** A one-on-one's link: who sent it, and the qaryz it carries, from your side. */
+function PairInvitation({ preview }: { preview: PairPreview }) {
+  const { from, draft } = preview;
+  // Only the two people in it get past the redirect once it's been opened.
+  if (!draft) {
+    return null;
+  }
+  const name = firstName(from.name);
+  const youOwe = draft.recordedBy === "lender";
+
+  return (
+    <>
+      <div className="flex flex-col gap-5">
+        <div className="flex items-center gap-3">
+          <MemberAvatar name={from.name} image={from.image} size="lg" />
+          <p className="min-w-0 truncate font-medium">{from.name}</p>
         </div>
-      ) : (
-        <div className="flex flex-col gap-3">
-          <GoogleButton returnTo={`/join/${code}?go=1`}>
-            Continue with Google to join
-          </GoogleButton>
-          <p className="text-xs text-muted-foreground">
-            Your name and photo will be visible to the group.{" "}
-            <Link href="/privacy" className="underline underline-offset-4 hover:text-foreground">
-              How qaryz handles your data
-            </Link>
+        <div className="flex flex-col gap-1">
+          <h1 className="text-sm text-muted-foreground">
+            {youOwe ? `${name} says you owe` : `${name} owes you`}
+          </h1>
+          <p
+            className={cn(
+              "font-display text-5xl font-semibold break-words",
+              youOwe ? "text-owe" : "text-owed",
+            )}
+          >
+            {formatMoney(draft.amount, preview.currency)}
           </p>
+          {draft.note ? <p className="text-pretty">{draft.note}</p> : null}
         </div>
-      )}
-    </div>
+      </div>
+
+      <p className="text-sm text-pretty">
+        qaryz keeps track of who owes whom, just between the two of you.{" "}
+        {youOwe
+          ? "It only counts once you approve it."
+          : `${name} is the one who owes, so it counts as soon as you open it.`}
+      </p>
+    </>
   );
 }
 

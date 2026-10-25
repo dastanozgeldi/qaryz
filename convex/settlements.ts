@@ -13,6 +13,7 @@ import {
   pendingRepayment,
   pendingSettlement,
   totalRemaining,
+  touch,
 } from "./ledger";
 
 /** What `a` and `b` owe each other in a group, on approved qaryz. */
@@ -150,6 +151,7 @@ export const create = mutation({
       throw new ConvexError("Enter how much was paid.");
     }
 
+    await touch(ctx, groupId);
     const needsConfirmation = iAmPayer && cash > 0;
     const settlementId = await ctx.db.insert("settlements", {
       groupId,
@@ -199,6 +201,7 @@ export const confirm = mutation({
       status: "confirmed",
       respondedAt: Date.now(),
     });
+    await touch(ctx, settlement.groupId);
     return { allSquare: await apply(ctx, settlement, settlement.payerId) };
   },
 });
@@ -207,10 +210,11 @@ export const confirm = mutation({
 export const reject = mutation({
   args: { settlementId: v.id("settlements") },
   handler: async (ctx, { settlementId }) => {
-    await loadPendingForReceiver(ctx, settlementId);
+    const settlement = await loadPendingForReceiver(ctx, settlementId);
     await ctx.db.patch(settlementId, {
       status: "rejected",
       respondedAt: Date.now(),
     });
+    await touch(ctx, settlement.groupId);
   },
 });

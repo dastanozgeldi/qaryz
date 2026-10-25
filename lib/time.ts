@@ -22,3 +22,21 @@ export function timeAgo(timestamp: number, now = Date.now()) {
   }
   return date.format(timestamp);
 }
+
+/** The compact form, for lists: "now", "5m", "3h", "2d", or "3 Oct" after a week. */
+export function shortTimeAgo(timestamp: number, now = Date.now()) {
+  const elapsed = now - timestamp;
+  if (elapsed < MINUTE) {
+    return "now";
+  }
+  if (elapsed < HOUR) {
+    return `${Math.floor(elapsed / MINUTE)}m`;
+  }
+  if (elapsed < DAY) {
+    return `${Math.floor(elapsed / HOUR)}h`;
+  }
+  if (elapsed < 7 * DAY) {
+    return `${Math.floor(elapsed / DAY)}d`;
+  }
+  return date.format(timestamp);
+}

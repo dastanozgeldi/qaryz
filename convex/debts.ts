@@ -7,7 +7,7 @@ import {
   requireMembership,
   requireUserId,
 } from "./access";
-import { checkAmount, cleanNote } from "./ledger";
+import { checkAmount, cleanNote, touch } from "./ledger";
 
 /** What the client needs about the bill a qaryz is a share of. */
 function billSummary(bill: Doc<"bills">) {
@@ -143,7 +143,13 @@ export const inbox = query({
         return {
           ...item,
           bill: bill ? billSummary(bill) : null,
-          groupName: group?.name ?? "A group",
+          // A one-on-one's stored name is only for its maker; it's with
+          // the counterpart anyway.
+          groupName:
+            group?.kind === "pair"
+              ? (counterpart?.name ?? "Someone")
+              : (group?.name ?? "A group"),
+          pair: group?.kind === "pair",
           currency: group?.currency ?? null,
           counterpart: {
             name: counterpart?.name ?? "Someone",
@@ -184,6 +190,7 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const userId = await requirePair(ctx, args.groupId, args.borrowerId);
     checkAmount(args.amount);
+    await touch(ctx, args.groupId);
     return await ctx.db.insert("debts", {
       groupId: args.groupId,
       lenderId: userId,
@@ -210,6 +217,7 @@ export const owe = mutation({
   handler: async (ctx, args) => {
     const userId = await requirePair(ctx, args.groupId, args.lenderId);
     checkAmount(args.amount);
+    await touch(ctx, args.groupId);
     return await ctx.db.insert("debts", {
       groupId: args.groupId,
       lenderId: args.lenderId,
@@ -249,8 +257,9 @@ async function loadDebtFor(
 export const approve = mutation({
   args: { debtId: v.id("debts") },
   handler: async (ctx, { debtId }) => {
-    await loadDebtFor(ctx, debtId, "borrower", "pending");
+    const debt = await loadDebtFor(ctx, debtId, "borrower", "pending");
     await ctx.db.patch(debtId, { status: "active", respondedAt: Date.now() });
+    await touch(ctx, debt.groupId);
   },
 });
 
@@ -258,11 +267,12 @@ export const approve = mutation({
 export const decline = mutation({
   args: { debtId: v.id("debts") },
   handler: async (ctx, { debtId }) => {
-    await loadDebtFor(ctx, debtId, "borrower", "pending");
+    const debt = await loadDebtFor(ctx, debtId, "borrower", "pending");
     await ctx.db.patch(debtId, {
       status: "declined",
       respondedAt: Date.now(),
     });
+    await touch(ctx, debt.groupId);
   },
 });
 
@@ -275,6 +285,7 @@ export const cancel = mutation({
   handler: async (ctx, { debtId }) => {
     const debt = await loadDebtFor(ctx, debtId, "lender", "pending");
     await ctx.db.delete(debtId);
+    await touch(ctx, debt.groupId);
     if (debt.billId) {
       const billId = debt.billId;
       const otherShare = await ctx.db

@@ -1,7 +1,7 @@
 import { ConvexError, v } from "convex/values";
 import { mutation } from "./_generated/server";
 import { getMembership, requireMembership, requireUserId } from "./access";
-import { checkAmount, cleanNote } from "./ledger";
+import { checkAmount, cleanNote, touch } from "./ledger";
 
 const MAX_SHARES = 100;
 
@@ -70,6 +70,7 @@ export const create = mutation({
         billId,
       });
     }
+    await touch(ctx, args.groupId);
     return { billId, requests: others.length };
   },
 });

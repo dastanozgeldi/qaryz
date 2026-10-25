@@ -1,10 +1,16 @@
 "use client";
 
 import { useConvexAuth, useQuery } from "convex/react";
-import { PlusIcon, ReceiptTextIcon, UserPlusIcon } from "lucide-react";
+import {
+  HandshakeIcon,
+  PlusIcon,
+  ReceiptTextIcon,
+  UserPlusIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { MemberAvatar } from "@/components/member-avatar";
+import { DraftSummary } from "@/components/new-pair";
 import { AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,16 +25,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/convex/_generated/api";
 import { CurrencyProvider, useMoney } from "@/hooks/use-currency";
 import { computeBalances } from "@/lib/balances";
-import { rememberGroup } from "@/lib/last-group";
+import { inviteUrl } from "@/lib/invite";
+import { firstName } from "@/lib/names";
 import { cn } from "@/lib/utils";
 import { AddDebtDialog, type AddMode } from "./add-debt-dialog";
 import { DebtList } from "./debt-list";
 import { GroupMenu } from "./group-menu";
-import { InviteDialog, InviteLink } from "./invite";
+import { InviteDialog, InviteLink, pairInviteText, ShareLink } from "./invite";
 import { PendingSettlements } from "./pending-settlements";
 import { PeopleList } from "./people-list";
-import { SettleUpDialog } from "./settle-up-dialog";
-import type { Debt, Group, Settlement } from "./types";
+import { SettleUpDialog, standing } from "./settle-up-dialog";
+import type { Debt, Draft, Group, Settlement } from "./types";
 
 export function GroupView({ groupId }: { groupId: string }) {
   const { isAuthenticated } = useConvexAuth();
@@ -43,11 +50,6 @@ export function GroupView({ groupId }: { groupId: string }) {
   );
 
   const groupName = group?.name;
-  useEffect(() => {
-    if (group) {
-      rememberGroup(group._id);
-    }
-  }, [group]);
   useEffect(() => {
     if (groupName) {
       document.title = `${groupName} — qaryz`;
@@ -90,6 +92,12 @@ function GroupLoaded({
   const others = group.members.filter((member) => member.userId !== viewerId);
   const alone = others.length === 0;
   const balances = computeBalances(viewerId, debts);
+  // A one-on-one is with one other person, and starts as a link carrying
+  // its first qaryz (`draft`) until they open it.
+  const pair = group.kind === "pair";
+  const draft = group.draft;
+  const other = pair ? others[0] : undefined;
+  const between = other ? standing(viewerId, other.userId, debts, settlements) : null;
 
   const waitingOnYou = debts.filter(
     (debt) =>
@@ -127,46 +135,32 @@ function GroupLoaded({
     setAddOpen(true);
   }
 
+  let hint: string;
+  if (alone) {
+    hint = pair
+      ? "The other person left, so nothing new can be added here."
+      : "You can add a qaryz or split a bill once someone joins.";
+  } else if (between?.settlementWaiting?.payerId === viewerId) {
+    hint = `Waiting for ${firstName(group.name)} to confirm your settle-up`;
+  } else if (awaitingApproval > 0) {
+    hint = `${money(awaitingApproval)} waiting for approval`;
+  } else {
+    hint = pair
+      ? "Add a qaryz either way, or split a bill."
+      : "Add what someone owes you, or what you owe them.";
+  }
+
   return (
     <div className="flex flex-col gap-8">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          <h1 className="font-heading text-2xl font-semibold tracking-tight break-words sm:text-3xl">
-            {group.name}
-          </h1>
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <AvatarGroup>
-              {group.members.slice(0, 5).map((member) => (
-                <MemberAvatar
-                  key={member.userId}
-                  name={member.name}
-                  image={member.image}
-                  size="sm"
-                />
-              ))}
-              {group.members.length > 5 ? (
-                <AvatarGroupCount>+{group.members.length - 5}</AvatarGroupCount>
-              ) : null}
-            </AvatarGroup>
-            {group.members.length === 1
-              ? "Just you so far"
-              : `${group.members.length} people`}
-          </div>
-        </div>
-        <div className="flex shrink-0 gap-2">
-          <Button variant="outline" onClick={() => setInviteOpen(true)}>
-            <UserPlusIcon data-icon="inline-start" />
-            Invite
-          </Button>
-          <GroupMenu
-            group={group}
-            debts={debts}
-            onInvite={() => setInviteOpen(true)}
-          />
-        </div>
-      </div>
+      {pair ? (
+        <PairHeading group={group} debts={debts} />
+      ) : (
+        <GroupHeading group={group} debts={debts} onInvite={() => setInviteOpen(true)} />
+      )}
 
-      {alone ? (
+      {draft ? <PairInvite group={group} draft={draft} /> : null}
+
+      {alone && !pair ? (
         <section className="flex flex-col gap-4 rounded-2xl border border-dashed bg-card/60 p-5 sm:p-6">
           <div className="flex flex-col gap-1">
             <h2 className="font-heading text-base font-semibold">
@@ -181,75 +175,86 @@ function GroupLoaded({
         </section>
       ) : null}
 
-      <section
-        aria-label="Your balance"
-        className="flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-xs sm:p-6"
-      >
-        <div className="flex flex-col gap-1">
-          <p className="text-sm text-muted-foreground">
-            {balances.net > 0
-              ? "Overall, you're owed"
-              : balances.net < 0
-                ? "Overall, you owe"
-                : "You're all square"}
-          </p>
-          <p
-            className={cn(
-              "font-display text-5xl font-semibold sm:text-6xl",
-              balances.net > 0 && "text-owed",
-              balances.net < 0 && "text-owe",
-            )}
-          >
-            {money(balances.net)}
-          </p>
-        </div>
-        {balances.owedToYou > 0 && balances.youOwe > 0 ? (
-          <dl className="flex gap-8 text-sm">
-            <div className="flex flex-col gap-0.5">
-              <dt className="text-muted-foreground">Owed to you</dt>
-              <dd className="font-display font-medium text-owed">
-                {money(balances.owedToYou)}
-              </dd>
-            </div>
-            <div className="flex flex-col gap-0.5">
-              <dt className="text-muted-foreground">You owe</dt>
-              <dd className="font-display font-medium text-owe">
-                {money(balances.youOwe)}
-              </dd>
-            </div>
-          </dl>
-        ) : null}
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-          <div className="flex gap-2">
-            <Button
-              size="lg"
-              className="h-11 flex-1 px-5 text-[0.95rem] sm:flex-none"
-              disabled={alone}
-              onClick={() => openAdd(null)}
+      {draft ? null : (
+        <section
+          aria-label="Your balance"
+          className="flex flex-col gap-5 rounded-2xl border bg-card p-5 shadow-xs sm:p-6"
+        >
+          <div className="flex flex-col gap-1">
+            <p className="text-sm text-muted-foreground">
+              {balances.net > 0
+                ? other
+                  ? `${firstName(other.name)} owes you`
+                  : "Overall, you're owed"
+                : balances.net < 0
+                  ? other
+                    ? `You owe ${firstName(other.name)}`
+                    : "Overall, you owe"
+                  : "You're all square"}
+            </p>
+            <p
+              className={cn(
+                "font-display text-5xl font-semibold sm:text-6xl",
+                balances.net > 0 && "text-owed",
+                balances.net < 0 && "text-owe",
+              )}
             >
-              <PlusIcon data-icon="inline-start" />
-              Add
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              className="h-11 flex-1 px-5 text-[0.95rem] sm:flex-none"
-              disabled={alone}
-              onClick={() => openAdd(null, "split")}
-            >
-              <ReceiptTextIcon data-icon="inline-start" />
-              Split a bill
-            </Button>
+              {money(balances.net)}
+            </p>
           </div>
-          <p className="text-sm text-muted-foreground">
-            {alone
-              ? "You can add a qaryz or split a bill once someone joins."
-              : awaitingApproval > 0
-                ? `${money(awaitingApproval)} waiting for approval`
-                : "Add what someone owes you, or what you owe them."}
-          </p>
-        </div>
-      </section>
+          {balances.owedToYou > 0 && balances.youOwe > 0 ? (
+            <dl className="flex gap-8 text-sm">
+              <div className="flex flex-col gap-0.5">
+                <dt className="text-muted-foreground">Owed to you</dt>
+                <dd className="font-display font-medium text-owed">
+                  {money(balances.owedToYou)}
+                </dd>
+              </div>
+              <div className="flex flex-col gap-0.5">
+                <dt className="text-muted-foreground">You owe</dt>
+                <dd className="font-display font-medium text-owe">
+                  {money(balances.youOwe)}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                size="lg"
+                className="h-11 flex-1 px-5 text-[0.95rem] sm:flex-none"
+                disabled={alone}
+                onClick={() => openAdd(null)}
+              >
+                <PlusIcon data-icon="inline-start" />
+                Add
+              </Button>
+              <Button
+                size="lg"
+                variant="outline"
+                className="h-11 flex-1 px-5 text-[0.95rem] sm:flex-none"
+                disabled={alone}
+                onClick={() => openAdd(null, "split")}
+              >
+                <ReceiptTextIcon data-icon="inline-start" />
+                Split a bill
+              </Button>
+              {other && between && (between.theyOwe > 0 || between.iOwe > 0) ? (
+                <Button
+                  size="lg"
+                  variant="outline"
+                  className="h-11 flex-1 px-5 text-[0.95rem] sm:flex-none"
+                  onClick={() => setSettleWith(other.userId)}
+                >
+                  <HandshakeIcon data-icon="inline-start" />
+                  Settle up
+                </Button>
+              ) : null}
+            </div>
+            <p className="text-sm text-muted-foreground">{hint}</p>
+          </div>
+        </section>
+      )}
 
       {waitingOnYou.length || settlementsForYou.length ? (
         <section className="flex flex-col gap-1">
@@ -263,7 +268,7 @@ function GroupLoaded({
         </section>
       ) : null}
 
-      {!alone ? (
+      {!alone && !pair ? (
         <section className="flex flex-col gap-1">
           <SectionHeading>People</SectionHeading>
           <PeopleList
@@ -328,6 +333,108 @@ function GroupLoaded({
         onClose={() => setSettleWith(null)}
       />
     </div>
+  );
+}
+
+function PairHeading({ group, debts }: { group: Group; debts: Debt[] }) {
+  const other = group.members.find((member) => member.userId !== group.viewerId);
+  const draft = group.draft;
+  return (
+    <div className="flex items-center justify-between gap-4">
+      <div className="flex min-w-0 items-center gap-3">
+        <MemberAvatar
+          name={group.name}
+          image={other?.image}
+          size="lg"
+          className={cn(
+            "size-12",
+            draft && "after:border-dashed after:border-muted-foreground/60",
+          )}
+        />
+        <div className="flex min-w-0 flex-col">
+          <h1 className="font-heading text-2xl font-semibold tracking-tight break-words sm:text-3xl">
+            {group.name}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {draft
+              ? "Hasn't opened your link yet"
+              : other
+                ? "Just you two"
+                : "Not here anymore"}
+          </p>
+        </div>
+      </div>
+      <GroupMenu group={group} debts={debts} />
+    </div>
+  );
+}
+
+function GroupHeading({
+  group,
+  debts,
+  onInvite,
+}: {
+  group: Group;
+  debts: Debt[];
+  onInvite: () => void;
+}) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <div className="flex min-w-0 flex-col gap-2">
+        <h1 className="font-heading text-2xl font-semibold tracking-tight break-words sm:text-3xl">
+          {group.name}
+        </h1>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <AvatarGroup>
+            {group.members.slice(0, 5).map((member) => (
+              <MemberAvatar
+                key={member.userId}
+                name={member.name}
+                image={member.image}
+                size="sm"
+              />
+            ))}
+            {group.members.length > 5 ? (
+              <AvatarGroupCount>+{group.members.length - 5}</AvatarGroupCount>
+            ) : null}
+          </AvatarGroup>
+          {group.members.length === 1
+            ? "Just you so far"
+            : `${group.members.length} people`}
+        </div>
+      </div>
+      <div className="flex shrink-0 gap-2">
+        <Button variant="outline" onClick={onInvite}>
+          <UserPlusIcon data-icon="inline-start" />
+          Invite
+        </Button>
+        <GroupMenu group={group} debts={debts} onInvite={onInvite} />
+      </div>
+    </div>
+  );
+}
+
+/** While a one-on-one waits for its link to be opened: what it carries, and the link. */
+function PairInvite({ group, draft }: { group: Group; draft: Draft }) {
+  const name = firstName(group.name);
+  return (
+    <section className="flex flex-col gap-4 rounded-2xl border border-dashed bg-card/60 p-5 sm:p-6">
+      <div className="flex flex-col gap-1">
+        <h2 className="font-heading text-base font-semibold">Send {name} the link</h2>
+        <p className="text-sm text-pretty text-muted-foreground">
+          {draft.recordedBy === "lender"
+            ? `This counts once ${name} opens the link and approves it.`
+            : `This counts as soon as ${name} opens the link.`}{" "}
+          It works once, for whoever opens it first.
+        </p>
+      </div>
+      <DraftSummary name={name} draft={draft} currency={group.currency} />
+      <ShareLink
+        url={inviteUrl(group.inviteCode)}
+        title="qaryz"
+        text={pairInviteText(draft, group.currency)}
+      />
+    </section>
   );
 }
 

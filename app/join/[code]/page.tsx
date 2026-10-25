@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { JoinCard, JoinSkeleton } from "@/components/join-card";
 import { Wordmark } from "@/components/wordmark";
 import { api } from "@/convex/_generated/api";
+import { firstName } from "@/lib/names";
 
 async function getInvitePreview(inviteCode: string) {
   "use cache";
@@ -19,6 +20,18 @@ export async function generateMetadata({
   const preview = await getInvitePreview(code);
   if (!preview) {
     return { title: "Invite link expired", robots: { index: false } };
+  }
+  if (preview.kind === "pair") {
+    // Link previews can travel further than the chat it was sent in, so
+    // the amount and what it was for stay on the page.
+    const title = `${firstName(preview.from.name)} sent you a qaryz`;
+    const description = "Open the link to see it. It's just between the two of you.";
+    return {
+      title,
+      description,
+      robots: { index: false },
+      openGraph: { title, description },
+    };
   }
   const description = `${preview.memberCount} ${
     preview.memberCount === 1 ? "person keeps" : "people keep"

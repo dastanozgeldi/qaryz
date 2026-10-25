@@ -30,9 +30,9 @@ import { formatMoney } from "@/lib/money";
 import { firstName } from "@/lib/names";
 import { timeAgo } from "@/lib/time";
 
-type InboxItem = FunctionReturnType<typeof api.debts.inbox>[number];
+export type InboxItem = FunctionReturnType<typeof api.debts.inbox>[number];
 
-function headline(item: InboxItem) {
+export function headline(item: InboxItem) {
   const money = (hundredths: number) => formatMoney(hundredths, item.currency);
   const name = firstName(item.counterpart.name);
   if (item.kind === "settlement") {
@@ -89,11 +89,15 @@ function useArrivalToasts(items: InboxItem[] | undefined) {
     }
     items.forEach((item, index) => {
       if (!seen.current!.has(keys[index])) {
+        const note = detail(item);
         toast.add({
           title: headline(item),
-          description: detail(item)
-            ? `${detail(item)}, in ${item.groupName}`
-            : `In ${item.groupName}`,
+          // A one-on-one is only with the person the headline names.
+          description: item.pair
+            ? note
+            : note
+              ? `${note}, in ${item.groupName}`
+              : `In ${item.groupName}`,
           priority: "high",
         });
       }
@@ -202,7 +206,7 @@ function InboxRow({ item }: { item: InboxItem }) {
               href={`/g/${item.groupId}`}
               className="underline-offset-2 hover:underline"
             >
-              {item.groupName}
+              {item.pair ? "Just you two" : item.groupName}
             </Link>
             , {timeAgo(item.at)}
           </p>

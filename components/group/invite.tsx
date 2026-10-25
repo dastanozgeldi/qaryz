@@ -18,15 +18,43 @@ import {
 } from "@/components/ui/input-group";
 import { toast } from "@/components/ui/toast";
 import { inviteUrl } from "@/lib/invite";
-import type { Group } from "./types";
+import { formatMoney } from "@/lib/money";
+import type { Draft, Group } from "./types";
 
 function inviteText(groupName: string) {
   return `Join “${groupName}” on qaryz so we can keep track of who owes whom.`;
 }
 
-/** The invite link with copy and share buttons. */
+/** What goes with a one-on-one's link, in its maker's own voice. */
+export function pairInviteText(draft: Draft, currency: string | null) {
+  const money = formatMoney(draft.amount, currency);
+  const what = draft.note ? ` (${draft.note})` : "";
+  return draft.recordedBy === "lender"
+    ? `I wrote down on qaryz that you owe me ${money}${what}. Open the link to approve it.`
+    : `I wrote down on qaryz that I owe you ${money}${what}. Open the link to see it.`;
+}
+
+/** The group's invite link with copy and share buttons. */
 export function InviteLink({ group }: { group: Group }) {
-  const url = inviteUrl(group.inviteCode);
+  return (
+    <ShareLink
+      url={inviteUrl(group.inviteCode)}
+      title={group.name}
+      text={inviteText(group.name)}
+    />
+  );
+}
+
+/** A link to send, with copy and share buttons. */
+export function ShareLink({
+  url,
+  title,
+  text,
+}: {
+  url: string;
+  title: string;
+  text: string;
+}) {
   const [copied, setCopied] = useState(false);
   const canShare = typeof navigator !== "undefined" && "share" in navigator;
 
@@ -34,7 +62,7 @@ export function InviteLink({ group }: { group: Group }) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
-      toast.add({ title: "Invite link copied", type: "success" });
+      toast.add({ title: "Link copied", type: "success" });
       setTimeout(() => setCopied(false), 2000);
     } catch {
       toast.add({
@@ -46,17 +74,13 @@ export function InviteLink({ group }: { group: Group }) {
 
   async function share() {
     try {
-      await navigator.share({
-        title: group.name,
-        text: inviteText(group.name),
-        url,
-      });
+      await navigator.share({ title, text, url });
     } catch {
       // Closing the share sheet rejects; nothing to do.
     }
   }
 
-  const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(inviteText(group.name))}`;
+  const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
 
   return (
     <div className="flex flex-col gap-3">
@@ -64,11 +88,11 @@ export function InviteLink({ group }: { group: Group }) {
         <InputGroupInput
           value={url}
           readOnly
-          aria-label="Invite link"
+          aria-label="Link"
           onFocus={(event) => event.currentTarget.select()}
         />
         <InputGroupAddon align="inline-end">
-          <InputGroupButton onClick={copy} aria-label="Copy invite link">
+          <InputGroupButton onClick={copy} aria-label="Copy link">
             {copied ? <CheckIcon /> : <CopyIcon />}
             {copied ? "Copied" : "Copy"}
           </InputGroupButton>

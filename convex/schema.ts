@@ -23,6 +23,11 @@ export const repaymentStatus = v.union(
 
 export default defineSchema({
   groups: defineTable({
+    // "pair" is a one-on-one: just two people, started by a link that
+    // carries its first qaryz (`draft`). Missing means a group.
+    kind: v.optional(v.union(v.literal("group"), v.literal("pair"))),
+    // A one-on-one is named after the other person. Until they open the
+    // link, it's what its maker calls them, which only the maker sees.
     name: v.string(),
     inviteCode: v.string(),
     // Who made the group. Not who runs it now: that's whoever has been a
@@ -31,6 +36,19 @@ export default defineSchema({
     // An ISO code from currencies.ts. Missing on groups made before there
     // was a choice, and until the admin picks one.
     currency: v.optional(v.string()),
+    // When money last moved here or someone joined (`touch` in ledger.ts),
+    // so the home list can put the latest first. Missing means never since
+    // it was kept: fall back to when the group was made.
+    activityAt: v.optional(v.number()),
+    // The qaryz a one-on-one's link carries, until the other person opens
+    // it and it becomes a real one. `recordedBy` is what its maker is in it.
+    draft: v.optional(
+      v.object({
+        recordedBy: v.union(v.literal("lender"), v.literal("borrower")),
+        amount: v.number(),
+        note: v.optional(v.string()),
+      }),
+    ),
   }).index("by_invite_code", ["inviteCode"]),
 
   // User ids are Better Auth user ids (`identity.subject`). Name and image are

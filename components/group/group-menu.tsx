@@ -7,6 +7,7 @@ import {
   MoreHorizontalIcon,
   RotateCcwIcon,
   Settings2Icon,
+  Trash2Icon,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -63,40 +64,50 @@ export function GroupMenu({
 }: {
   group: Group;
   debts: Debt[];
-  onInvite: () => void;
+  // Groups only: a one-on-one's link is on its page until it's opened.
+  onInvite?: () => void;
 }) {
   const [open, setOpen] = useState<Open>(null);
   const close = () => setOpen(null);
+  const pair = group.kind === "pair";
+  // A one-on-one's link only matters until it's opened; after that, all that's
+  // left to do with it is leave, or delete it once nobody else is in it.
+  const invited = group.draft !== null;
+  const deletes = group.members.length === 1;
 
   return (
     <>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={<Button variant="outline" size="icon" />}
-          aria-label="Group options"
+          aria-label={pair ? "Options" : "Group options"}
         >
           <MoreHorizontalIcon />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-52">
           <DropdownMenuGroup>
-            <DropdownMenuItem onClick={onInvite}>
-              <LinkIcon />
-              Invite people
-            </DropdownMenuItem>
+            {pair ? null : (
+              <DropdownMenuItem onClick={onInvite}>
+                <LinkIcon />
+                Invite people
+              </DropdownMenuItem>
+            )}
             <DropdownMenuItem onClick={() => setOpen("settings")}>
               <Settings2Icon />
-              Group settings
+              {pair ? "Settings" : "Group settings"}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setOpen("reset")}>
-              <RotateCcwIcon />
-              Reset invite link
-            </DropdownMenuItem>
+            {!pair || invited ? (
+              <DropdownMenuItem onClick={() => setOpen("reset")}>
+                <RotateCcwIcon />
+                {pair ? "Reset link" : "Reset invite link"}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
           <DropdownMenuGroup>
             <DropdownMenuItem variant="destructive" onClick={() => setOpen("leave")}>
-              <LogOutIcon />
-              Leave group
+              {pair && deletes ? <Trash2Icon /> : <LogOutIcon />}
+              {pair ? (deletes ? "Delete" : "Leave") : "Leave group"}
             </DropdownMenuItem>
           </DropdownMenuGroup>
         </DropdownMenuContent>
@@ -127,16 +138,19 @@ function SettingsDialog({
 }) {
   const admin = group.members.find((member) => member.userId === group.adminId);
   const isAdmin = group.adminId === group.viewerId;
+  const pair = group.kind === "pair";
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Group settings</DialogTitle>
+          <DialogTitle>{pair ? "Settings" : "Group settings"}</DialogTitle>
           {isAdmin ? null : (
             <DialogDescription>
               Only {admin ? firstName(admin.name) : "the admin"} can change
-              these, as the one who&apos;s been in the group longest.
+              {pair
+                ? " this, as the one who started it."
+                : " these, as the one who's been in the group longest."}
             </DialogDescription>
           )}
         </DialogHeader>
@@ -158,6 +172,8 @@ function SettingsForm({
   onDone: () => void;
 }) {
   const update = useMutation(api.groups.update);
+  // A one-on-one is named after the other person, so there's no name to set.
+  const pair = group.kind === "pair";
   const [name, setName] = useState(group.name);
   const [currency, setCurrency] = useState(group.currency ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -167,7 +183,8 @@ function SettingsForm({
   // people already agreed on would change meaning.
   const locked =
     group.currency !== null &&
-    debts.some((debt) => debt.status === "pending" || debt.status === "active");
+    (group.draft !== null ||
+      debts.some((debt) => debt.status === "pending" || debt.status === "active"));
   const picked = findCurrency(currency);
   const currencyChanged = currency !== (group.currency ?? "");
   const changed = name.trim() !== group.name || currencyChanged;
@@ -178,7 +195,9 @@ function SettingsForm({
   } else if (currencyChanged && picked && debts.length > 0) {
     currencyHint = `Every amount already here, history included, will show in ${picked.name}.`;
   } else if (locked) {
-    currencyHint = "It can only change while no qaryz in the group is open.";
+    currencyHint = group.draft
+      ? "It can't change while your link is out, or the amount in it would change too."
+      : `It can only change while no qaryz ${pair ? "between you" : "in the group"} is open.`;
   } else if (group.currency === null) {
     currencyHint = "Once it's set, it can only change while no qaryz is open.";
   } else {
@@ -191,7 +210,7 @@ function SettingsForm({
     try {
       await update({
         groupId: group._id,
-        name,
+        name: pair ? undefined : name,
         currency: currency || undefined,
       });
       toast.add({ title: "Settings saved", type: "success" });
@@ -205,20 +224,22 @@ function SettingsForm({
   return (
     <form onSubmit={onSubmit} className="flex flex-col gap-4">
       <FieldGroup className="gap-5">
-        <Field data-disabled={isAdmin ? undefined : true}>
-          <FieldLabel htmlFor="group-name">Name</FieldLabel>
-          <Input
-            id="group-name"
-            value={name}
-            onChange={(event) => {
-              setName(event.target.value);
-              setError(null);
-            }}
-            maxLength={48}
-            autoComplete="off"
-            disabled={!isAdmin}
-          />
-        </Field>
+        {pair ? null : (
+          <Field data-disabled={isAdmin ? undefined : true}>
+            <FieldLabel htmlFor="group-name">Name</FieldLabel>
+            <Input
+              id="group-name"
+              value={name}
+              onChange={(event) => {
+                setName(event.target.value);
+                setError(null);
+              }}
+              maxLength={48}
+              autoComplete="off"
+              disabled={!isAdmin}
+            />
+          </Field>
+        )}
         <Field data-disabled={isAdmin && !locked ? undefined : true}>
           <FieldLabel htmlFor="group-currency">Currency</FieldLabel>
           <CurrencySelect
@@ -266,13 +287,14 @@ function ResetInviteDialog({
   onClose: () => void;
 }) {
   const resetInviteCode = useMutation(api.groups.resetInviteCode);
+  const pair = group.kind === "pair";
 
   async function reset() {
     onClose();
     try {
       await resetInviteCode({ groupId: group._id });
       toast.add({
-        title: "Invite link reset",
+        title: pair ? "Link reset" : "Invite link reset",
         description: "The old link no longer works.",
         type: "success",
       });
@@ -285,10 +307,13 @@ function ResetInviteDialog({
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogTitle>Reset the invite link?</AlertDialogTitle>
+          <AlertDialogTitle>
+            {pair ? "Reset the link?" : "Reset the invite link?"}
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            The current link stops working. Everyone already in the group
-            stays.
+            {pair
+              ? "The link you sent stops working, in case it went to the wrong person. You'll get a new one to send."
+              : "The current link stops working. Everyone already in the group stays."}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -311,35 +336,65 @@ function LeaveDialog({
 }) {
   const leave = useMutation(api.groups.leave);
   const router = useRouter();
+  const alone = group.members.length === 1;
+  const pair = group.kind === "pair";
+  const name = firstName(group.name);
+
+  let copy: { title: string; description: string; action: string; done: string };
+  if (!pair) {
+    copy = {
+      title: `Leave ${group.name}?`,
+      description: alone
+        ? "You're the only one here, so the group and its history will be deleted."
+        : "You'll need a new invite link to come back. You can only leave once your qaryz here are settled.",
+      action: "Leave group",
+      done: `You left ${group.name}`,
+    };
+  } else if (group.draft) {
+    copy = {
+      title: "Delete this?",
+      description: `The link stops working, and ${name} won't see what you wrote down.`,
+      action: "Delete",
+      done: "Deleted",
+    };
+  } else if (alone) {
+    copy = {
+      title: "Delete this?",
+      description: "The other person already left, so this and its history will be deleted.",
+      action: "Delete",
+      done: "Deleted",
+    };
+  } else {
+    copy = {
+      title: `Leave your one-on-one with ${name}?`,
+      description: `${name} keeps the history. You can only leave once everything between you is settled.`,
+      action: "Leave",
+      done: `You left your one-on-one with ${name}`,
+    };
+  }
 
   async function confirm() {
     onClose();
     try {
       await leave({ groupId: group._id });
-      toast.add({ title: `You left ${group.name}`, type: "success" });
+      toast.add({ title: copy.done, type: "success" });
       router.replace("/app");
     } catch (error) {
       toast.add({ title: errorMessage(error), type: "error" });
     }
   }
 
-  const alone = group.members.length === 1;
-
   return (
     <AlertDialog open={open} onOpenChange={(next) => !next && onClose()}>
       <AlertDialogContent size="sm">
         <AlertDialogHeader>
-          <AlertDialogTitle>Leave {group.name}?</AlertDialogTitle>
-          <AlertDialogDescription>
-            {alone
-              ? "You're the only one here, so the group and its history will be deleted."
-              : "You'll need a new invite link to come back. You can only leave once your qaryz here are settled."}
-          </AlertDialogDescription>
+          <AlertDialogTitle>{copy.title}</AlertDialogTitle>
+          <AlertDialogDescription>{copy.description}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Stay</AlertDialogCancel>
+          <AlertDialogCancel>{pair && alone ? "Keep it" : "Stay"}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={confirm}>
-            Leave group
+            {copy.action}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

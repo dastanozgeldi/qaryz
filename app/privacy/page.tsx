@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 const CONTACT = "privacy@qaryz.com";
-const LAST_UPDATED = "14 October 2026";
+const LAST_UPDATED = "25 October 2026";
 
 const services = [
   {
@@ -33,7 +33,7 @@ const services = [
   },
   {
     name: "Telegram",
-    role: "Only if you tap Share to Telegram, which opens Telegram’s share page with the invite link",
+    role: "Only if you tap Share to Telegram, which opens Telegram’s share page with the link and the message that goes with it. For a one-on-one, that message includes the amount and note.",
     where: "Telegram’s servers",
   },
 ];
@@ -65,8 +65,9 @@ export default function PrivacyPage() {
           <ul className="flex list-disc flex-col gap-2 pl-5 marker:text-muted-foreground">
             <li>We keep only what the app needs to work.</li>
             <li>
-              The people in your groups see your name, photo and the qaryz in
-              those groups. Nobody else does.
+              The people you keep qaryz with, in a group or one-on-one, see
+              your name, photo and the qaryz you share with them. Nobody else
+              does.
             </li>
             <li>No ads, no analytics, no tracking. Your data is never sold.</li>
             <li>
@@ -94,7 +95,9 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="font-medium">What you do in qaryz:</strong> the
-              groups you create or join, each qaryz you add or are added to
+              groups you create or join, the one-on-ones you start or open
+              (with the name you typed for the other person, until they open
+              your link), each qaryz you add or are added to
               (amount, note, whether it was approved or declined), bills you
               split and who was in them, each payment made towards paying it
               back, each time you settle up with someone, and when each of
@@ -108,9 +111,8 @@ export default function PrivacyPage() {
             </li>
             <li>
               <strong className="font-medium">On your device:</strong> a cookie
-              that keeps you signed in, plus your theme and the group you last
-              opened, saved in your browser. There are no analytics, advertising
-              or tracking cookies.
+              that keeps you signed in, plus your theme, saved in your browser.
+              There are no analytics, advertising or tracking cookies.
             </li>
           </ul>
         </Section>
@@ -125,6 +127,12 @@ export default function PrivacyPage() {
               email address.
             </li>
             <li>
+              <strong className="font-medium">The other person in a one-on-one</strong>{" "}
+              sees your name and photo, and every qaryz between the two of you.
+              The name you typed for them when you sent the link is only ever
+              shown to you.
+            </li>
+            <li>
               <strong className="font-medium">
                 Anyone with a group’s invite link
               </strong>
@@ -133,6 +141,16 @@ export default function PrivacyPage() {
               preview links, like Telegram, can show the group name and member
               count. Resetting the invite link from the group menu stops an old
               link from working.
+            </li>
+            <li>
+              <strong className="font-medium">
+                Anyone with a one-on-one’s link
+              </strong>
+              , until someone opens it, sees, even without signing in, the name
+              and photo of whoever sent it and the qaryz it carries: the amount,
+              currency and note. Apps that preview links only show the
+              sender’s first name. The link stops working once someone opens
+              it, and whoever sent it can reset or delete it before then.
             </li>
             <li>
               <strong className="font-medium">The services that run qaryz</strong>{" "}
@@ -195,10 +213,11 @@ export default function PrivacyPage() {
         <Section id="keeping-and-deleting" title="How long it’s kept, and deleting it">
           <p>Your data is kept for as long as you have an account.</p>
           <p>
-            Leaving a group removes you from its members. The qaryz you were part
-            of stay in the group’s history for the others, without your name or
-            photo. When the last person leaves a group, the group and its history
-            are deleted.
+            Leaving a group or a one-on-one removes you from it. The qaryz you
+            were part of stay in its history for the others, without your name
+            or photo. When the last person leaves, it and its history are
+            deleted. Deleting a one-on-one whose link nobody has opened yet
+            deletes the qaryz it carried too.
           </p>
           <p>
             To get a copy of your data, correct it, or delete your account, email{" "}

@@ -28,7 +28,8 @@ export default function Home() {
 
           <div className="flex max-w-md flex-col gap-5">
             <p className="text-pretty text-muted-foreground">
-              A shared notebook for your friend group. Write down who owes
+              A shared notebook for what you and your friends owe each other,
+              one friend at a time or the whole group. Write down who owes
               you, they approve it, and everyone can see where things stand.
             </p>
             <div className="flex flex-col gap-3">
@@ -53,8 +54,8 @@ export default function Home() {
         <ol className="mt-8 grid gap-10 sm:grid-cols-3 sm:gap-8">
           <Step
             number={1}
-            title="Make a group"
-            body="Give it a name and send the invite link to your group chat. Friends join with their Google account."
+            title="Start with a friend, or a group"
+            body="Write down what one friend owes you and send them the link, or make a group and drop its invite link in your group chat. Friends join with their Google account."
           />
           <Step
             number={2}

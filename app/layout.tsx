@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s — qaryz",
   },
   description:
-    "A shared debt notebook for friend groups. Write down who owes you, they approve it, and everyone sees the balance.",
+    "A shared debt notebook for friends, one at a time or as a group. Write down who owes you, they approve it, and everyone sees the balance.",
   applicationName: "qaryz",
   openGraph: {
     siteName: "qaryz",

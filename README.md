@@ -1,13 +1,17 @@
 # qaryz
 
-A shared debt notebook for friend groups. *Qaryz* (қарыз) is Kazakh for debt.
+A shared debt notebook for friends, one at a time or as a group. *Qaryz* (қарыз) is Kazakh for debt.
 
-1. Sign in with Google, say what your friends call you, and create a group (with its currency), or open an invite link.
-2. Share the invite link in your group chat (there's a Telegram button).
+1. Sign in with Google, say what your friends call you, and start: write down what one friend owes you and send them the link, create a group (with its currency), or open an invite link.
+2. Share the link: a one-on-one's in a chat with that friend, a group's in your group chat (there's a Telegram button).
 3. Once someone joins, **+ Add** a qaryz: who owes you, how much, and an optional note.
 4. It shows up in their inbox (live, with a toast). It only counts once they **Approve**.
    When you're the one who owes, add it under **I owe** instead. It counts right away, with nothing to approve.
 5. When it's paid back, they mark it paid and you confirm, or you mark it paid yourself. Paid qaryz are crossed out in History.
+
+Home (`/app`) is one list of everyone you keep qaryz with, one-on-ones and groups mixed, where something last happened first. Each row says where you stand there, or, in bold with a dot, what's waiting on you. There's no total across rows, since each has its own currency.
+
+**One-on-ones** are for a single friend who has nothing to do with your groups. You write down the first qaryz (they owe you, or you owe them), name them for yourself, pick the currency, and get a link. The link carries that qaryz: whoever opens it first becomes the other person, and the qaryz becomes a real one under the usual rule (yours to approve if they say you owe; counted at once if they owe you). The link then stops working for anyone else. Until it's opened, the maker can reset or delete it, and the currency is locked like it would be for an open qaryz. After that, a one-on-one works like a two-person group: add, split, pay back, settle up. It's named after the other person; the name the maker typed is only shown to them, and only until the link is opened. Opening a second link from someone you already have a one-on-one with, in the same currency, adds its qaryz to that one instead of making another. There's no way to find people in qaryz: you only ever connect through a link one of you sends.
 
 Your name starts out as the one on your Google account, which can be anything, so qaryz asks you to confirm or change it before you get in. You can change it later from the account menu, and it changes in every group you're in.
 
@@ -40,12 +44,12 @@ convex/
   schema.ts       groups, members, profiles, debts (a "qaryz" is a row in debts), repayments, settlements, bills
   auth.ts         Better Auth config (Google), keeps member names/avatars in sync
   profiles.ts     set the name your groups see (confirmed once, before using the app)
-  groups.ts       create, join by invite code, preview, settings (name, currency), reset link, leave
+  groups.ts       your list (groups and one-on-ones), create, start a one-on-one, join by link, preview, settings, reset link, leave
   debts.ts        add (as lender or borrower), approve/decline, cancel, list with payments and bills, inbox
   bills.ts        split a bill: one qaryz per person's share
   repayments.ts   pay back in full or in parts; borrower's payments need confirming
   settlements.ts  settle up everything between two people in one go
-  ledger.ts       shared server helpers: open qaryz between two people, oldest-first allocation
+  ledger.ts       shared server helpers: open qaryz between two people, oldest-first allocation, `touch` for the list's order
   amounts.ts      remaining(), shared with the client
   currencies.ts   the currencies a group can pick, shared with the client
   access.ts       signed-in, membership and admin checks shared by every function
@@ -53,10 +57,9 @@ app/
   page.tsx                 landing
   sign-in/                 Google sign-in, returns to ?next=
   privacy/                 privacy policy (keep it in sync with what convex/ stores)
-  join/[code]/             invite page (works signed out, metadata for link previews)
-  (app)/app/               sends you to your last group, or onboarding
-  (app)/new/               create or join another group
-  (app)/g/[groupId]/       the group: balance, people, activity
+  join/[code]/             a group's invite or a one-on-one's link (works signed out, metadata for link previews)
+  (app)/app/               your list of one-on-ones and groups, or onboarding when there's nothing yet
+  (app)/g/[groupId]/       a group or one-on-one: balance, people, activity
   api/auth/[...all]/       proxies Better Auth requests to Convex
 proxy.ts                   optimistic cookie check for redirects
 ```
@@ -81,6 +84,8 @@ Paying back can happen in parts. Each payment is a row in `repayments`, and the 
 **Splitting a bill** (`bills`) is for when one person paid for several. Each other person's share becomes an ordinary qaryz linked by `debts.billId`, which they approve on their own; the payer's share is only recorded on the bill. An equal split of a whole total uses whole units, with any leftover going to the payer. Because shares are ordinary qaryz, balances, paybacks and settling up need nothing special. The activity list folds a bill's shares into one entry; it's open while any share is, and cancelling the last pending share deletes the bill.
 
 **Settling up** (`settlements`) closes out everything between two people in a group in one go. What they owe each other cancels out in full (`offset`), and whoever owes more pays the rest or part of it (`cash`). It's spread across their open qaryz oldest first, as repayments marked `kind: "offset"` or regular payments. Same trust rule: when the payer records it with cash in it, the receiver confirms or says "not yet"; when the receiver records it, or nothing but cancelling out happens, it applies at once. While anything between the two is waiting for an answer, neither paybacks nor settle-ups can be recorded.
+
+A one-on-one is a row in `groups` with `kind: "pair"` (missing means a group), so every table and rule above applies to it unchanged. Until its link is opened, the qaryz it carries waits on the group as `draft`, and `groups.join` turns it into a debt (`joinPair`). Every change to money in a group, or someone joining, stamps `groups.activityAt` (`touch` in ledger.ts), which orders the home list.
 
 Amounts are stored in hundredths (`4 500` → `450000`) so sums never drift. Everyone in a group can see its qaryz. Every Convex function checks that the caller is signed in and in the group.
 

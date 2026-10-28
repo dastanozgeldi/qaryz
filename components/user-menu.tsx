@@ -1,9 +1,9 @@
 "use client";
 
 import { useQuery } from "convex/react";
-import { LogOutIcon, MonitorIcon, MoonIcon, SunIcon, UserPenIcon } from "lucide-react";
+import { LogOutIcon, MonitorIcon, MoonIcon, SunIcon, UserIcon } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
 import { MemberAvatar } from "@/components/member-avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,7 +18,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Skeleton } from "@/components/ui/skeleton";
-import { NameDialog } from "@/components/your-name";
 import { api } from "@/convex/_generated/api";
 import { useTheme, type ThemePreference } from "@/hooks/use-theme";
 import { authClient } from "@/lib/auth-client";
@@ -27,7 +26,6 @@ export function UserMenu() {
   const user = useQuery(api.auth.currentUser);
   const { theme, setTheme } = useTheme();
   const router = useRouter();
-  const [renaming, setRenaming] = useState(false);
 
   if (!user) {
     return <Skeleton className="size-8 rounded-full" />;
@@ -55,9 +53,9 @@ export function UserMenu() {
               </span>
               <span className="truncate font-normal">{user.email}</span>
             </DropdownMenuLabel>
-            <DropdownMenuItem onClick={() => setRenaming(true)}>
-              <UserPenIcon />
-              Change name
+            <DropdownMenuItem render={<Link href="/profile" />}>
+              <UserIcon />
+              Profile
             </DropdownMenuItem>
           </DropdownMenuGroup>
           <DropdownMenuSeparator />
@@ -90,11 +88,6 @@ export function UserMenu() {
           </DropdownMenuGroup>
         </DropdownMenuContent>
       </DropdownMenu>
-      <NameDialog
-        current={user.name}
-        open={renaming}
-        onClose={() => setRenaming(false)}
-      />
     </>
   );
 }

@@ -18,6 +18,7 @@ import { remaining } from "./amounts";
 import { authComponent } from "./auth";
 import { findCurrency } from "./currencies";
 import { checkAmount, cleanNote, touch } from "./ledger";
+import { recordAcceptedDebt, snapshotGroupCurrency } from "./statsLedger";
 
 const INVITE_ALPHABET = "23456789abcdefghjkmnpqrstuvwxyz";
 const INVITE_LENGTH = 8;
@@ -410,15 +411,17 @@ async function joinPair(ctx: MutationCtx, pair: Doc<"groups">, userId: string) {
 
   const { recordedBy, amount, note } = pair.draft;
   const makerLent = recordedBy === "lender";
-  await ctx.db.insert("debts", {
+  const debtId = await ctx.db.insert("debts", {
     groupId,
     lenderId: makerLent ? maker.userId : userId,
     borrowerId: makerLent ? userId : maker.userId,
     amount,
+    currency: pair.currency ?? null,
     note,
     status: makerLent ? "pending" : "active",
     recordedBy,
   });
+  await recordAcceptedDebt(ctx, debtId);
   await touch(ctx, groupId);
   return groupId;
 }
@@ -448,9 +451,8 @@ async function sharedPair(
 }
 
 /**
- * Saves the group's settings. Only the admin can. Once a currency is set, it
- * only changes while nothing is open in the group: otherwise every amount
- * people already agreed on would quietly mean something else.
+ * Saves the group's settings. Only the admin can. Currency changes apply to
+ * future qaryz; existing history keeps its currency. Nothing may be open.
  */
 export const update = mutation({
   args: {
@@ -473,11 +475,12 @@ export const update = mutation({
       // The qaryz a one-on-one's link carries counts as open too: changing
       // it would change what the link says.
       const open = group.draft !== undefined || (await hasOpenDebts(ctx, args.groupId));
-      if (group.currency !== undefined && open) {
+      if (open) {
         throw new ConvexError(
           "The currency can only change while no qaryz here is open.",
         );
       }
+      await snapshotGroupCurrency(ctx, group);
     }
     await ctx.db.patch(args.groupId, { name, currency });
   },
@@ -536,6 +539,11 @@ export const leave = mutation({
       .withIndex("by_group", (q) => q.eq("groupId", groupId))
       .first();
     if (!stillInGroup) {
+      // Detailed history is deleted, but each person's accepted principal
+      // remains in their private yearly totals, including pre-backfill rows.
+      for (const debt of debts) {
+        await recordAcceptedDebt(ctx, debt._id);
+      }
       const repayments = await ctx.db
         .query("repayments")
         .withIndex("by_group", (q) => q.eq("groupId", groupId))

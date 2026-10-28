@@ -34,8 +34,8 @@ this project enables Cache Components and Partial Prefetching and uses
 `proxy.ts`.
 
 Use `bun dev` with `bunx convex dev` for local development. Available checks are
-`bun run lint`, `bunx tsc --noEmit`, and `bun run build`; select checks appropriate
-to the task. There is no dedicated test script. Keep credentials in their current
+`bun test`, `bun run lint`, `bunx tsc --noEmit`, and `bun run build`; select checks
+appropriate to the task. Keep credentials in their current
 environment stores; no credentials need to be migrated into instructions.
 
 Convex is on the personal `dastan-ozgeldi` team, not the company team. Historical
@@ -57,9 +57,10 @@ should be checked before operating on external services.
   allocation semantics and server-side authentication/membership checks.
 - Group admin is derived from the oldest membership, never a stored role.
   Only that member changes group name/currency. New groups require an explicit
-  currency choice (including an unset "Not in the list" option). Once set,
-  currency can change only without pending/active debts. Changing it relabels
-  history; that is a known tradeoff.
+  currency choice (including an unset "Not in the list" option). Currency
+  can change only without pending/active debts or a pair invitation,
+  including the first choice for a previously unset currency. Qaryz and bills
+  now snapshot their currency; changes apply only to future entries (see below).
 - Names are self-set and global across groups, confirmed once. The user chose
   this over per-group names, admin overrides, and per-viewer nicknames.
 - Keep `better-auth` at `~1.6.33` while the installed Convex integration requires
@@ -97,6 +98,33 @@ The final source transcript and current code agree that this work is complete.
 Other parked ideas include payment-method details, Russian/Kazakh UI, an
 installable app with push, and privacy/due-date/nudge refinements. They remain
 ideas, not a standing implementation queue.
+
+## Currency snapshots and Qaryz Wrapped foundation (2026-10-28, unshipped)
+
+The user wants annual/all-time lending and owing totals kept separately by
+currency, e.g. "You lent 150,000 KZT, 3,000 USD and 28,932,289 KRW this year."
+The implementation on `feat/currency-statistics` adds the data foundation,
+without a stats or Wrapped screen yet:
+
+- Each debt and bill snapshots its currency. Explicit null means unknown;
+  missing means legacy. History displays its stored currency. Group settings
+  no longer relabel history, and currency changes require no open qaryz or
+  outstanding invitation, even when choosing a currency for the first time.
+- `yearlyStats` stores accepted principal and counts per user/currency/UTC year.
+  `stats.mine` is caller-only; optional `year` selects a year, omission sums
+  across years. "I owe" counts at creation, lender requests at approval.
+  Repayments/offsets never reduce principal. Unknown currencies are excluded
+  from monetary totals rather than combined into a meaningless sum.
+- These private totals survive leaving/deleting groups. They retain no group,
+  counterpart or note; manual account deletion must remove `yearlyStats` rows.
+  The privacy page documents this retention.
+- After deployment, run `bunx convex run stats:backfill '{}'` (add `--prod`
+  for production). Pages schedule themselves and retries are idempotent.
+  Legacy records use their group's current currency; past relabels and deleted
+  history cannot be recovered. Currency changes/deletion also protect legacy
+  records before changing/removing them, even before backfill completes.
+- Regression tests use Bun and `convex-test`: `bun test`. A fresh checkout
+  needs `bunx next typegen` before `bunx tsc --noEmit` for route helpers.
 
 ## Workflows and integrations
 

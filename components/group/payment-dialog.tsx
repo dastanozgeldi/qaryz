@@ -22,7 +22,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { toast } from "@/components/ui/toast";
 import { api } from "@/convex/_generated/api";
 import { remaining } from "@/convex/amounts";
-import { useMoney } from "@/hooks/use-currency";
+import { CurrencyProvider, useMoney } from "@/hooks/use-currency";
 import { errorMessage } from "@/lib/errors";
 import { formatAmount, parseAmount } from "@/lib/money";
 import { AmountInput } from "./amount-input";
@@ -66,7 +66,9 @@ export function PaymentDialog({
           </DialogDescription>
         </DialogHeader>
         {shown ? (
-          <PaymentForm key={shown.debt._id} target={shown} onDone={onClose} />
+          <CurrencyProvider currency={shown.debt.currency}>
+            <PaymentForm key={shown.debt._id} target={shown} onDone={onClose} />
+          </CurrencyProvider>
         ) : null}
       </DialogContent>
     </Dialog>

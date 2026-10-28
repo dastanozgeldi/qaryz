@@ -15,7 +15,11 @@ Home (`/app`) is one list of everyone you keep qaryz with, one-on-ones and group
 
 Your name starts out as the one on your Google account, which can be anything, so qaryz asks you to confirm or change it before you get in. You can change it later from the account menu, and it changes in every group you're in.
 
-Each group has a currency (₸, ₩, $, …), picked when the group is made, and every amount in the group shows with its sign, including in the field you type into. There's no conversion between currencies. Whoever has been in the group longest runs its settings, the name and the currency. Groups made before currencies existed, or with one that's not in the list, show bare numbers until the admin picks one. After that the currency only changes while no qaryz in the group is open, so amounts people already agreed on can't quietly change meaning.
+Each group has a currency (₸, ₩, $, …), picked when the group is made, and new qaryz use that currency, including in the field you type into. There's no conversion between currencies. Whoever has been in the group longest runs its settings, the name and the currency. The currency can only change while no qaryz in the group is open (and no one-on-one invitation is out). Each qaryz and split bill keeps the currency it was created with, so changing the group's currency affects future entries. Qaryz written without a currency keep showing bare numbers.
+
+Accepted qaryz also contribute to private **yearly totals per currency**, as the foundation for Qaryz Wrapped: “You lent 150,000 KZT, 3,000 USD and 28,932,289 KRW this year.” `stats.mine({ year: 2026 })` returns lent/owed principal and counts by currency for the signed-in user; omit `year` for all-time totals. A qaryz counts in the UTC year it becomes accepted (approval, or creation for “I owe”), including shares of split bills. Pending and declined requests don't count. Repayments and offsets don't subtract from principal lent/owed. Amounts without a known currency are excluded from monetary totals. There is no stats or Wrapped screen yet.
+
+These personal totals remain after leaving a group or after its last member leaves and the detailed history is deleted. They contain no group, counterpart or note. Account deletion must also delete the user's `yearlyStats` rows.
 
 ## Stack
 
@@ -37,11 +41,13 @@ bunx convex dev   # pushes convex/ and watches for changes
 bun dev           # http://localhost:3000
 ```
 
+Checks: `bun test`, `bun run lint`, `bunx next typegen && bunx tsc --noEmit`, and `bun run build`.
+
 ## How it fits together
 
 ```
 convex/
-  schema.ts       groups, members, profiles, debts (a "qaryz" is a row in debts), repayments, settlements, bills
+  schema.ts       groups, members, profiles, debts (a "qaryz" is a row in debts), repayments, settlements, bills, yearlyStats
   auth.ts         Better Auth config (Google), keeps member names/avatars in sync
   profiles.ts     set the name your groups see (confirmed once, before using the app)
   groups.ts       your list (groups and one-on-ones), create, start a one-on-one, join by link, preview, settings, reset link, leave
@@ -51,6 +57,8 @@ convex/
   settlements.ts  settle up everything between two people in one go
   ledger.ts       shared server helpers: open qaryz between two people, oldest-first allocation, `touch` for the list's order
   amounts.ts      remaining(), shared with the client
+  stats.ts        private annual/all-time totals by currency; paginated legacy backfill
+  statsLedger.ts  currency snapshots and once-only accepted-principal accounting
   currencies.ts   the currencies a group can pick, shared with the client
   access.ts       signed-in, membership and admin checks shared by every function
 app/
@@ -90,6 +98,8 @@ A one-on-one is a row in `groups` with `kind: "pair"` (missing means a group), s
 Amounts are stored in hundredths (`4 500` → `450000`) so sums never drift. Everyone in a group can see its qaryz. Every Convex function checks that the caller is signed in and in the group.
 
 ## Deploying
+
+After deploying the currency/statistics foundation, run `bunx convex run stats:backfill '{}' --prod` once (omit `--prod` for dev). It processes bounded pages and schedules the rest, snapshots legacy debt/bill currencies, and seeds accepted-principal totals without double counting on retries. Legacy rows can only use their group's current currency; prior currency changes and deleted history cannot be reconstructed. New entries always store their own currency. Group currency changes and group deletion also preserve legacy totals before altering or removing history, even if the backfill has not reached those rows yet.
 
 Production runs on Vercel (project `qaryz`) against the Convex prod deployment `different-firefly-115`. Every push to `main` deploys; other branches don't (`git.deploymentEnabled` in `vercel.json`), since sign-in can't work on preview URLs anyway.
 

@@ -20,6 +20,8 @@ import type * as ledger from "../ledger.js";
 import type * as profiles from "../profiles.js";
 import type * as repayments from "../repayments.js";
 import type * as settlements from "../settlements.js";
+import type * as stats from "../stats.js";
+import type * as statsLedger from "../statsLedger.js";
 
 import type {
   ApiFromModules,
@@ -40,6 +42,8 @@ declare const fullApi: ApiFromModules<{
   profiles: typeof profiles;
   repayments: typeof repayments;
   settlements: typeof settlements;
+  stats: typeof stats;
+  statsLedger: typeof statsLedger;
 }>;
 
 /**

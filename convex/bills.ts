@@ -20,6 +20,8 @@ export const create = mutation({
   handler: async (ctx, args) => {
     const userId = await requireUserId(ctx);
     await requireMembership(ctx, args.groupId, userId);
+    const group = await ctx.db.get(args.groupId);
+    const currency = group?.currency ?? null;
     checkAmount(args.total);
     const note = cleanNote(args.note);
 
@@ -54,6 +56,7 @@ export const create = mutation({
       groupId: args.groupId,
       payerId: userId,
       total: args.total,
+      currency,
       note,
       payerShare: args.shares.find((share) => share.userId === userId)?.amount ?? 0,
       shareCount: args.shares.length,
@@ -64,6 +67,7 @@ export const create = mutation({
         lenderId: userId,
         borrowerId: share.userId,
         amount: share.amount,
+        currency,
         note,
         status: "pending",
         recordedBy: "lender",

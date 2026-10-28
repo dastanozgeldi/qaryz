@@ -6,7 +6,7 @@ import { ArrowLeftIcon, UserPenIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
 import { MemberAvatar } from "@/components/member-avatar";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -49,10 +49,10 @@ export function Profile({ year }: { year: number }) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col items-start gap-4">
-        <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/app" />}>
+        <Link href="/app" className={buttonVariants({ variant: "ghost", size: "sm" })}>
           <ArrowLeftIcon data-icon="inline-start" />
           Your qaryz
-        </Button>
+        </Link>
         <h1 className="font-heading text-2xl font-semibold tracking-tight">
           Profile
         </h1>

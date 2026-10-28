@@ -49,7 +49,7 @@ export function Profile({ year }: { year: number }) {
   return (
     <div className="flex flex-col gap-8">
       <div className="flex flex-col items-start gap-4">
-        <Button variant="ghost" size="sm" render={<Link href="/app" />}>
+        <Button variant="ghost" size="sm" nativeButton={false} render={<Link href="/app" />}>
           <ArrowLeftIcon data-icon="inline-start" />
           Your qaryz
         </Button>

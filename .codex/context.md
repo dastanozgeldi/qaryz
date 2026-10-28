@@ -99,12 +99,12 @@ Other parked ideas include payment-method details, Russian/Kazakh UI, an
 installable app with push, and privacy/due-date/nudge refinements. They remain
 ideas, not a standing implementation queue.
 
-## Currency snapshots and Qaryz Wrapped foundation (2026-10-28, unshipped)
+## Currency snapshots and Qaryz Wrapped foundation (2026-10-28, PR #4 merged)
 
 The user wants annual/all-time lending and owing totals kept separately by
 currency, e.g. "You lent 150,000 KZT, 3,000 USD and 28,932,289 KRW this year."
-The implementation on `feat/currency-statistics` adds the data foundation,
-without a stats or Wrapped screen yet:
+PR #4 added the data foundation. The profile-page follow-up adds its permanent
+stats screen:
 
 - Each debt and bill snapshots its currency. Explicit null means unknown;
   missing means legacy. History displays its stored currency. Group settings
@@ -125,6 +125,18 @@ without a stats or Wrapped screen yet:
   records before changing/removing them, even before backfill completes.
 - Regression tests use Bun and `convex-test`: `bun test`. A fresh checkout
   needs `bunx next typegen` before `bunx tsc --noEmit` for route helpers.
+
+## Profile and private totals (2026-10-28)
+
+The user wants the lending/borrowing cards available year-round, alongside the
+change-name setting, even if Wrapped remains a limited-time event. `/profile`
+is reached from the account menu and replaces its direct Change name item.
+It reuses the existing NameDialog and `profiles.setName` flow. Its blue You lent
+and red You borrowed cards call `stats.mine` for the current UTC year by default,
+with an All time toggle. They show separate amounts per currency and accepted
+qaryz counts, never a cross-currency sum or current outstanding balance. No
+backend schema or statistics accounting changes are needed. The route uses the
+same app/name gates and optimistic proxy redirect as the other private pages.
 
 ## Workflows and integrations
 

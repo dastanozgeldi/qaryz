@@ -120,7 +120,7 @@ function NameStep({ current }: { current: string }) {
       >
         <NameField
           form={form}
-          description="You can change it later from the account menu."
+          description="You can change it later from your profile."
           autoFocus
         />
         <Button type="submit" size="lg" disabled={form.pending || !form.name.trim()}>

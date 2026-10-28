@@ -13,11 +13,13 @@ Home (`/app`) is one list of everyone you keep qaryz with, one-on-ones and group
 
 **One-on-ones** are for a single friend who has nothing to do with your groups. You write down the first qaryz (they owe you, or you owe them), name them for yourself, pick the currency, and get a link. The link carries that qaryz: whoever opens it first becomes the other person, and the qaryz becomes a real one under the usual rule (yours to approve if they say you owe; counted at once if they owe you). The link then stops working for anyone else. Until it's opened, the maker can reset or delete it, and the currency is locked like it would be for an open qaryz. After that, a one-on-one works like a two-person group: add, split, pay back, settle up. It's named after the other person; the name the maker typed is only shown to them, and only until the link is opened. Opening a second link from someone you already have a one-on-one with, in the same currency, adds its qaryz to that one instead of making another. There's no way to find people in qaryz: you only ever connect through a link one of you sends.
 
-Your name starts out as the one on your Google account, which can be anything, so qaryz asks you to confirm or change it before you get in. You can change it later from the account menu, and it changes in every group you're in.
+Your name starts out as the one on your Google account, which can be anything, so qaryz asks you to confirm or change it before you get in. Open **Profile** from the account menu to change it later; it changes everywhere you keep qaryz, history included.
 
 Each group has a currency (₸, ₩, $, …), picked when the group is made, and new qaryz use that currency, including in the field you type into. There's no conversion between currencies. Whoever has been in the group longest runs its settings, the name and the currency. The currency can only change while no qaryz in the group is open (and no one-on-one invitation is out). Each qaryz and split bill keeps the currency it was created with, so changing the group's currency affects future entries. Qaryz written without a currency keep showing bare numbers.
 
-Accepted qaryz also contribute to private **yearly totals per currency**, as the foundation for Qaryz Wrapped: “You lent 150,000 KZT, 3,000 USD and 28,932,289 KRW this year.” `stats.mine({ year: 2026 })` returns lent/owed principal and counts by currency for the signed-in user; omit `year` for all-time totals. A qaryz counts in the UTC year it becomes accepted (approval, or creation for “I owe”), including shares of split bills. Pending and declined requests don't count. Repayments and offsets don't subtract from principal lent/owed. Amounts without a known currency are excluded from monetary totals. There is no stats or Wrapped screen yet.
+**Profile** (`/profile`) is also the year-round home for your **You lent** and **You borrowed** cards. Switch between the current UTC year and all time to see private totals and accepted qaryz counts. Each currency has its own amount; there's no conversion or combined total.
+
+These cards use the **yearly totals per currency** built as the foundation for Qaryz Wrapped. `stats.mine({ year: 2026 })` returns lent/borrowed principal and counts by currency for the signed-in user; omit `year` for all-time totals. A qaryz counts in the UTC year it becomes accepted (approval, or creation for “I owe”), including shares of split bills. Pending and declined requests don't count. Repayments and offsets don't subtract from principal lent/borrowed. Amounts without a known currency are excluded from monetary totals.
 
 These personal totals remain after leaving a group or after its last member leaves and the detailed history is deleted. They contain no group, counterpart or note. Account deletion must also delete the user's `yearlyStats` rows.
 
@@ -67,6 +69,7 @@ app/
   privacy/                 privacy policy (keep it in sync with what convex/ stores)
   join/[code]/             a group's invite or a one-on-one's link (works signed out, metadata for link previews)
   (app)/app/               your list of one-on-ones and groups, or onboarding when there's nothing yet
+  (app)/profile/           your name and private lending/borrowing totals, this year or all time
   (app)/g/[groupId]/       a group or one-on-one: balance, people, activity
   api/auth/[...all]/       proxies Better Auth requests to Convex
 proxy.ts                   optimistic cookie check for redirects

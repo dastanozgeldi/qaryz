@@ -114,12 +114,18 @@ export function InboxButton() {
   return (
     <Popover>
       <PopoverTrigger
-        render={<Button variant="ghost" size="icon" className="relative" />}
+        render={
+          <Button
+            variant="ghost"
+            size="icon"
+            className="relative size-11 [&_svg:not([class*='size-'])]:size-6"
+          />
+        }
         aria-label={count ? `Inbox, ${count} waiting on you` : "Inbox"}
       >
         <BellIcon />
         {count ? (
-          <Badge className="absolute -top-0.5 -right-0.5 h-4 min-w-4 px-1 text-[0.65rem] tabular-nums">
+          <Badge className="absolute top-0 right-0 h-5 min-w-5 px-1 text-xs tabular-nums">
             {count}
           </Badge>
         ) : null}

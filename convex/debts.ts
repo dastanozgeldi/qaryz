@@ -8,6 +8,7 @@ import {
   requireUserId,
 } from "./access";
 import { checkAmount, cleanNote, touch } from "./ledger";
+import { recordAcceptedDebt } from "./statsLedger";
 
 /** What the client needs about the bill a qaryz is a share of. */
 function billSummary(bill: Doc<"bills">) {
@@ -15,6 +16,7 @@ function billSummary(bill: Doc<"bills">) {
     _id: bill._id,
     payerId: bill.payerId,
     total: bill.total,
+    currency: bill.currency,
     note: bill.note,
     payerShare: bill.payerShare,
     shareCount: bill.shareCount,
@@ -33,7 +35,7 @@ export const listForGroup = query({
     if (!userId || !(await getMembership(ctx, groupId, userId))) {
       return null;
     }
-    const [debts, repayments, bills] = await Promise.all([
+    const [debts, repayments, bills, group] = await Promise.all([
       ctx.db
         .query("debts")
         .withIndex("by_group", (q) => q.eq("groupId", groupId))
@@ -47,8 +49,12 @@ export const listForGroup = query({
         .query("bills")
         .withIndex("by_group", (q) => q.eq("groupId", groupId))
         .collect(),
+      ctx.db.get(groupId),
     ]);
-    const billsById = new Map(bills.map((bill) => [bill._id, billSummary(bill)]));
+    const billsById = new Map(bills.map((bill) => [bill._id, {
+      ...billSummary(bill),
+      currency: bill.currency === undefined ? (group?.currency ?? null) : bill.currency,
+    }]));
     const repaymentsByDebt = new Map<Id<"debts">, Doc<"repayments">[]>();
     for (const repayment of repayments) {
       const list = repaymentsByDebt.get(repayment.debtId) ?? [];
@@ -64,6 +70,7 @@ export const listForGroup = query({
       )
       .map((debt) => ({
         ...debt,
+        currency: debt.currency === undefined ? (group?.currency ?? null) : debt.currency,
         repayments: repaymentsByDebt.get(debt._id) ?? [],
         bill: (debt.billId && billsById.get(debt.billId)) || null,
       }));
@@ -150,7 +157,9 @@ export const inbox = query({
               ? (counterpart?.name ?? "Someone")
               : (group?.name ?? "A group"),
           pair: group?.kind === "pair",
-          currency: group?.currency ?? null,
+          currency: "debt" in item && item.debt.currency !== undefined
+            ? item.debt.currency
+            : (group?.currency ?? null),
           counterpart: {
             name: counterpart?.name ?? "Someone",
             image: counterpart?.image,
@@ -196,6 +205,7 @@ export const create = mutation({
       lenderId: userId,
       borrowerId: args.borrowerId,
       amount: args.amount,
+      currency: (await ctx.db.get(args.groupId))?.currency ?? null,
       note: cleanNote(args.note),
       status: "pending",
       recordedBy: "lender",
@@ -218,15 +228,18 @@ export const owe = mutation({
     const userId = await requirePair(ctx, args.groupId, args.lenderId);
     checkAmount(args.amount);
     await touch(ctx, args.groupId);
-    return await ctx.db.insert("debts", {
+    const debtId = await ctx.db.insert("debts", {
       groupId: args.groupId,
       lenderId: args.lenderId,
       borrowerId: userId,
       amount: args.amount,
+      currency: (await ctx.db.get(args.groupId))?.currency ?? null,
       note: cleanNote(args.note),
       status: "active",
       recordedBy: "borrower",
     });
+    await recordAcceptedDebt(ctx, debtId);
+    return debtId;
   },
 });
 
@@ -259,6 +272,7 @@ export const approve = mutation({
   handler: async (ctx, { debtId }) => {
     const debt = await loadDebtFor(ctx, debtId, "borrower", "pending");
     await ctx.db.patch(debtId, { status: "active", respondedAt: Date.now() });
+    await recordAcceptedDebt(ctx, debtId);
     await touch(ctx, debt.groupId);
   },
 });

@@ -142,7 +142,7 @@ function BillEntry({
   closed: boolean;
   children: React.ReactNode;
 }) {
-  const money = useMoney();
+  const money = useMoney(bill.currency);
   const youPaid = bill.payerId === viewerId;
   const payer = youPaid ? "You" : nameOf(membersById, bill.payerId);
 
@@ -209,7 +209,7 @@ function DebtRow({
   // A share listed inside its bill: smaller, and the note lives on the bill.
   compact?: boolean;
 }) {
-  const money = useMoney();
+  const money = useMoney(debt.currency);
   const iLent = debt.lenderId === viewerId;
   const iOwe = debt.borrowerId === viewerId;
   const lender = nameOf(membersById, debt.lenderId);
@@ -453,12 +453,12 @@ function CancelDialog({
   onClose: () => void;
   onConfirm: (debt: Debt) => void;
 }) {
-  const money = useMoney();
   // Keep showing the last request while the dialog animates closed.
   const [shown, setShown] = useState(debt);
   if (debt !== null && debt !== shown) {
     setShown(debt);
   }
+  const money = useMoney(shown?.currency);
   const borrower = shown ? nameOf(membersById, shown.borrowerId) : "";
   const amount = shown ? money(shown.amount) : "";
 

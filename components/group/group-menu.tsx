@@ -179,12 +179,11 @@ function SettingsForm({
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
-  // Once set, the currency stays put while anything is open, or amounts
+  // The currency stays put while anything is open, or amounts
   // people already agreed on would change meaning.
   const locked =
-    group.currency !== null &&
-    (group.draft !== null ||
-      debts.some((debt) => debt.status === "pending" || debt.status === "active"));
+    group.draft !== null ||
+    debts.some((debt) => debt.status === "pending" || debt.status === "active");
   const picked = findCurrency(currency);
   const currencyChanged = currency !== (group.currency ?? "");
   const changed = name.trim() !== group.name || currencyChanged;
@@ -193,13 +192,13 @@ function SettingsForm({
   if (!isAdmin) {
     currencyHint = group.currency ? null : "Not set yet.";
   } else if (currencyChanged && picked && debts.length > 0) {
-    currencyHint = `Every amount already here, history included, will show in ${picked.name}.`;
+    currencyHint = `New qaryz will use ${picked.name}. Existing history keeps its original currency.`;
   } else if (locked) {
     currencyHint = group.draft
       ? "It can't change while your link is out, or the amount in it would change too."
       : `It can only change while no qaryz ${pair ? "between you" : "in the group"} is open.`;
   } else if (group.currency === null) {
-    currencyHint = "Once it's set, it can only change while no qaryz is open.";
+    currencyHint = "It can only change while no qaryz is open.";
   } else {
     currencyHint = "Nothing is open right now, so you can change it.";
   }

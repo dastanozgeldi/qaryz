@@ -24,8 +24,9 @@ export function useCurrency() {
 
 export type Money = (hundredths: number) => string;
 
-/** `formatMoney` in the group's currency. */
-export function useMoney(): Money {
-  const currency = useContext(CurrencyContext);
+/** Format a stored currency, falling back to the group only when omitted. */
+export function useMoney(storedCurrency?: string | null): Money {
+  const groupCurrency = useContext(CurrencyContext);
+  const currency = storedCurrency === undefined ? groupCurrency : storedCurrency;
   return (hundredths) => formatMoney(hundredths, currency);
 }

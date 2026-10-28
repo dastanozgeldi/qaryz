@@ -98,10 +98,12 @@ export default function PrivacyPage() {
               groups you create or join, the one-on-ones you start or open
               (with the name you typed for the other person, until they open
               your link), each qaryz you add or are added to
-              (amount, note, whether it was approved or declined), bills you
+              (amount, currency, note, whether it was approved or declined), bills you
               split and who was in them, each payment made towards paying it
               back, each time you settle up with someone, and when each of
-              those happened.
+              those happened. We also keep your yearly totals of accepted qaryz
+              lent and owed, separately for each currency. These totals are
+              private to your account.
             </li>
             <li>
               <strong className="font-medium">Sign-in sessions:</strong> the IP
@@ -216,7 +218,9 @@ export default function PrivacyPage() {
             Leaving a group or a one-on-one removes you from it. The qaryz you
             were part of stay in its history for the others, without your name
             or photo. When the last person leaves, it and its history are
-            deleted. Deleting a one-on-one whose link nobody has opened yet
+            deleted. Your personal yearly totals remain until you delete your
+            account; they contain no notes, group details or other people’s
+            identities. Deleting a one-on-one whose link nobody has opened yet
             deletes the qaryz it carried too.
           </p>
           <p>

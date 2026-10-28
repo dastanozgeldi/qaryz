@@ -78,8 +78,14 @@ export default defineSchema({
     lenderId: v.string(),
     borrowerId: v.string(),
     // Stored in hundredths (2 implied decimals) to avoid float drift, in
-    // the group's currency.
+    // the stored currency.
     amount: v.number(),
+    // Currency when written down. null means no currency was set; missing
+    // means a legacy row awaiting backfill. Never follow later group changes.
+    currency: v.optional(v.union(v.string(), v.null())),
+    // Accepted principal has been processed for yearly totals. Unknown
+    // currencies are deliberately skipped rather than summed together.
+    statsRecorded: v.optional(v.boolean()),
     note: v.optional(v.string()),
     status: debtStatus,
     // Who added it. A lender's qaryz waits for the borrower to approve it; a
@@ -106,6 +112,7 @@ export default defineSchema({
     groupId: v.id("groups"),
     payerId: v.string(),
     total: v.number(),
+    currency: v.optional(v.union(v.string(), v.null())),
     note: v.optional(v.string()),
     // The payer's own part of the total; 0 if they weren't part of it.
     payerShare: v.number(),
@@ -113,6 +120,19 @@ export default defineSchema({
     // took part.
     shareCount: v.number(),
   }).index("by_group", ["groupId"]),
+
+  // Private totals of accepted principal, per person, currency and UTC year.
+  // No counterpart, note or group is retained here. These survive a group
+  // being deleted; account deletion must remove the user's rows too.
+  yearlyStats: defineTable({
+    userId: v.string(),
+    year: v.number(),
+    currency: v.string(),
+    lent: v.number(),
+    borrowed: v.number(),
+    lentCount: v.number(),
+    borrowedCount: v.number(),
+  }).index("by_user_and_year_and_currency", ["userId", "year", "currency"]),
 
   // Money paid back towards a qaryz, all at once or in parts. When the lender
   // records it, it's confirmed straight away; when the borrower does, the

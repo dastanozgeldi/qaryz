@@ -53,6 +53,7 @@ import { api } from "@/convex/_generated/api";
 import { findCurrency } from "@/convex/currencies";
 import { errorMessage } from "@/lib/errors";
 import { firstName } from "@/lib/names";
+import { GroupMembers } from "./group-members";
 import type { Debt, Group } from "./types";
 
 type Open = "settings" | "reset" | "leave" | null;
@@ -118,6 +119,7 @@ export function GroupMenu({
         debts={debts}
         open={open === "settings"}
         onClose={close}
+        onLeave={() => setOpen("leave")}
       />
       <ResetInviteDialog group={group} open={open === "reset"} onClose={close} />
       <LeaveDialog group={group} open={open === "leave"} onClose={close} />
@@ -130,11 +132,13 @@ function SettingsDialog({
   debts,
   open,
   onClose,
+  onLeave,
 }: {
   group: Group;
   debts: Debt[];
   open: boolean;
   onClose: () => void;
+  onLeave: () => void;
 }) {
   const admin = group.members.find((member) => member.userId === group.adminId);
   const isAdmin = group.adminId === group.viewerId;
@@ -142,7 +146,7 @@ function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{pair ? "Settings" : "Group settings"}</DialogTitle>
           {isAdmin ? null : (
@@ -154,7 +158,13 @@ function SettingsDialog({
             </DialogDescription>
           )}
         </DialogHeader>
-        <SettingsForm group={group} debts={debts} isAdmin={isAdmin} onDone={onClose} />
+        <SettingsForm
+          group={group}
+          debts={debts}
+          isAdmin={isAdmin}
+          onDone={onClose}
+          onLeave={onLeave}
+        />
       </DialogContent>
     </Dialog>
   );
@@ -165,11 +175,13 @@ function SettingsForm({
   debts,
   isAdmin,
   onDone,
+  onLeave,
 }: {
   group: Group;
   debts: Debt[];
   isAdmin: boolean;
   onDone: () => void;
+  onLeave: () => void;
 }) {
   const update = useMutation(api.groups.update);
   // A one-on-one is named after the other person, so there's no name to set.
@@ -254,6 +266,7 @@ function SettingsForm({
           {currencyHint ? <FieldDescription>{currencyHint}</FieldDescription> : null}
         </Field>
       </FieldGroup>
+      {pair ? null : <GroupMembers group={group} debts={debts} onLeave={onLeave} />}
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           {error}

@@ -138,6 +138,20 @@ qaryz counts, never a cross-currency sum or current outstanding balance. No
 backend schema or statistics accounting changes are needed. The route uses the
 same app/name gates and optimistic proxy redirect as the other private pages.
 
+## Group member removal (2026-11-03, unshipped)
+
+- The user requested admin removal to clean up duplicate accounts, with a member
+  list and per-row three-dot menus inside the existing group settings dialog.
+  Rows show names, avatars, join dates, an Admin badge and a "you" marker.
+- `groups.removeMember` checks the current oldest-member admin on the server.
+  It removes only the selected membership, only in groups, and rejects self
+  removal (use Leave group). Pending or active qaryz involving the target must
+  be resolved first, even when their net balance is zero or the admin isn't a
+  party. Existing history and yearly totals remain; accounts are never merged
+  and obligations are never transferred. Invite links can be used to rejoin.
+- Members can view the roster, but only the admin gets removal controls. Each
+  person's own row offers the existing Leave group flow. No migration needed.
+
 ## Workflows and integrations
 
 `$ship` is copied into `.agents/skills/ship/` for explicit requests to commit and

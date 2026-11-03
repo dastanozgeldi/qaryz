@@ -513,6 +513,45 @@ export const resetInviteCode = mutation({
   },
 });
 
+/** Removes a member without deleting or transferring any of their qaryz. */
+export const removeMember = mutation({
+  args: { groupId: v.id("groups"), memberId: v.string() },
+  handler: async (ctx, { groupId, memberId }) => {
+    const userId = await requireUserId(ctx);
+    await requireAdmin(ctx, groupId, userId);
+    const group = (await ctx.db.get(groupId))!;
+    if (group.kind === "pair") {
+      throw new ConvexError("Members can only be removed from groups.");
+    }
+    if (memberId === userId) {
+      throw new ConvexError("Use Leave group to leave yourself.");
+    }
+    const membership = await getMembership(ctx, groupId, memberId);
+    if (!membership) {
+      throw new ConvexError("This person is no longer in the group.");
+    }
+    const debts = await ctx.db
+      .query("debts")
+      .withIndex("by_group", (q) => q.eq("groupId", groupId))
+      .collect();
+    if (memberHasOpenDebts(debts, memberId)) {
+      throw new ConvexError(
+        "Resolve this member's open qaryz before removing them.",
+      );
+    }
+    await ctx.db.delete(membership._id);
+    await touch(ctx, groupId);
+  },
+});
+
+function memberHasOpenDebts(debts: Doc<"debts">[], userId: string) {
+  return debts.some(
+    (debt) =>
+      (debt.status === "active" || debt.status === "pending") &&
+      (debt.lenderId === userId || debt.borrowerId === userId),
+  );
+}
+
 export const leave = mutation({
   args: { groupId: v.id("groups") },
   handler: async (ctx, { groupId }) => {
@@ -522,12 +561,7 @@ export const leave = mutation({
       .query("debts")
       .withIndex("by_group", (q) => q.eq("groupId", groupId))
       .collect();
-    const hasOpenDebts = debts.some(
-      (debt) =>
-        (debt.status === "active" || debt.status === "pending") &&
-        (debt.lenderId === userId || debt.borrowerId === userId),
-    );
-    if (hasOpenDebts) {
+    if (memberHasOpenDebts(debts, userId)) {
       throw new ConvexError(
         "Settle or cancel your open qaryz here before leaving.",
       );

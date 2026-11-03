@@ -17,6 +17,8 @@ Your name starts out as the one on your Google account, which can be anything, s
 
 Each group has a currency (₸, ₩, $, …), picked when the group is made, and new qaryz use that currency, including in the field you type into. There's no conversion between currencies. Whoever has been in the group longest runs its settings, the name and the currency. The currency can only change while no qaryz in the group is open (and no one-on-one invitation is out). Each qaryz and split bill keeps the currency it was created with, so changing the group's currency affects future entries. Qaryz written without a currency keep showing bare numbers.
 
+Group settings also lists the members, with join dates to tell duplicate accounts apart. The admin can use a member's three-dot menu to remove them after their pending and active qaryz are resolved. Removal revokes group access and keeps existing history and private yearly totals. It doesn't merge accounts or transfer qaryz, and the person can join again through an invite link. Your own menu offers Leave group instead. Member removal is only available in groups, not one-on-ones.
+
 Accepted qaryz also contribute to private **yearly totals per currency**, as the foundation for Qaryz Wrapped: “You lent 150,000 KZT, 3,000 USD and 28,932,289 KRW this year.” `stats.mine({ year: 2026 })` returns lent/owed principal and counts by currency for the signed-in user; omit `year` for all-time totals. A qaryz counts in the UTC year it becomes accepted (approval, or creation for “I owe”), including shares of split bills. Pending and declined requests don't count. Repayments and offsets don't subtract from principal lent/owed. Amounts without a known currency are excluded from monetary totals. There is no stats or Wrapped screen yet.
 
 These personal totals remain after leaving a group or after its last member leaves and the detailed history is deleted. They contain no group, counterpart or note. Account deletion must also delete the user's `yearlyStats` rows.
@@ -50,7 +52,7 @@ convex/
   schema.ts       groups, members, profiles, debts (a "qaryz" is a row in debts), repayments, settlements, bills, yearlyStats
   auth.ts         Better Auth config (Google), keeps member names/avatars in sync
   profiles.ts     set the name your groups see (confirmed once, before using the app)
-  groups.ts       your list (groups and one-on-ones), create, start a one-on-one, join by link, preview, settings, reset link, leave
+  groups.ts       your list (groups and one-on-ones), create, start a one-on-one, join by link, preview, settings, remove members, reset link, leave
   debts.ts        add (as lender or borrower), approve/decline, cancel, list with payments and bills, inbox
   bills.ts        split a bill: one qaryz per person's share
   repayments.ts   pay back in full or in parts; borrower's payments need confirming
